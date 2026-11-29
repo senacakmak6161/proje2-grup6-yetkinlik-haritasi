@@ -1,0 +1,61 @@
+erDiagram
+    SEKTOR ||--o{ FIRMA : "icerir"
+    FIRMA |o--o{ KULLANICI : "temsilci hesabi"
+    OGRENCI |o--o| KULLANICI : "hesabi"
+    FIRMA ||--o{ STAJ : "acar"
+    OGRENCI ||--o{ OGRENCI_YETKINLIK : "sahiptir"
+    OGRENCI_YETKINLIK }o--|| YETKINLIK : "seviyesi tutulur"
+    STAJ ||--o{ STAJ_YETKINLIK : "ister"
+    STAJ_YETKINLIK }o--|| YETKINLIK : "min seviyesi tutulur"
+
+    KULLANICI {
+        int kullanici_id PK
+        string eposta UK "NOT NULL"
+        string parola_ozeti "NOT NULL"
+        string rol "CHECK ogrenci/danisman/firma"
+        int ogrenci_id FK "NULL olabilir"
+        int firma_id FK "NULL olabilir"
+    }
+    SEKTOR {
+        int sektor_id PK
+        string ad UK "NOT NULL"
+        string aciklama
+    }
+    FIRMA {
+        int firma_id PK
+        string ad UK "NOT NULL"
+        int sektor_id FK "NOT NULL"
+        string sehir
+        string web_sitesi
+    }
+    STAJ {
+        int staj_id PK
+        int firma_id FK "NOT NULL"
+        string baslik "NOT NULL"
+        string aciklama
+        string durum "NOT NULL"
+    }
+    YETKINLIK {
+        int yetkinlik_id PK
+        string ad UK "NOT NULL"
+        string kategori "NOT NULL"
+        string aciklama
+    }
+    OGRENCI {
+        int ogrenci_id PK
+        string ad "NOT NULL"
+        string soyad "NOT NULL"
+        string eposta UK "NOT NULL"
+        string bolum "NOT NULL"
+        int sinif "NOT NULL"
+    }
+    OGRENCI_YETKINLIK {
+        int ogrenci_id PK, FK
+        int yetkinlik_id PK, FK
+        int seviye "CHECK 1-5"
+    }
+    STAJ_YETKINLIK {
+        int staj_id PK, FK
+        int yetkinlik_id PK, FK
+        int min_seviye "CHECK 1-5"
+    }
