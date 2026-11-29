@@ -204,7 +204,7 @@ psql -v ON_ERROR_STOP=1 -d proje2 -f db/seed.sql
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Gereksinim analizi ve kavramsal veri modeli | ✅ Belgeler ve ER diyagramı hazır |
-| 2 | Mantıksal tasarım ve veri tabanı gerçekleştirme | ✅ İlişkisel şema, `schema.sql` ve `seed.sql` hazır |
+| 2 | Mantıksal tasarım ve veri tabanı gerçekleştirme | ⏳ Devam ediyor (ilişkisel şema, `schema.sql` ve `seed.sql` hazır) |
 | 3 | Sorgulama, bütünlük ve bütünleştirme | ⬜ |
 | 4 | Doğrulama, dokümantasyon ve nihai teslim | ⬜ |
 
