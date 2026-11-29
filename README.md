@@ -149,7 +149,8 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 
 ## 🛠️ Teknoloji
 
-*Belirlenecek.* Veri tabanı ilişkisel olacaktır (PostgreSQL, MySQL/MariaDB, SQLite, SQL Server vb. arasından seçilecek). Seçim kesinleşince bu bölüm güncellenecektir.
+- **Veri tabanı:** PostgreSQL 16 (ilişkisel)
+- Uygulama katmanı (arka uç / arayüz) seçimi kesinleşince bu bölüm güncellenecektir.
 
 ## 📁 Klasör yapısı
 
@@ -157,7 +158,7 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 .
 ├── README.md
 ├── docs/        Analiz ve tasarım belgeleri
-├── db/          SQL şema ve örnek veri betikleri (schema.sql, seed.sql) – eklenecek
+├── db/          SQL şema ve örnek veri betikleri (schema.sql, seed.sql)
 ├── src/         Uygulama kaynak kodu – eklenecek
 └── tests/       Test belgeleri ve testler – eklenecek
 ```
@@ -177,7 +178,19 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 
 ## 🚀 Kurulum ve çalıştırma
 
-*4. haftada tamamlanacaktır: bağımlılıklar, ortam yapılandırması, veri tabanı kurulumu (`schema.sql`, `seed.sql`) ve uygulamayı çalıştırma adımları.*
+### Veri tabanı kurulumu
+
+Gereksinim: PostgreSQL 16 ve `psql` komutu.
+
+```bash
+createdb proje2
+psql -v ON_ERROR_STOP=1 -d proje2 -f db/schema.sql
+psql -v ON_ERROR_STOP=1 -d proje2 -f db/seed.sql
+```
+
+`seed.sql` boş tablolar için yazılmıştır ve bir kez çalıştırılır. Baştan başlamak için `dropdb proje2` ile veri tabanını silip yukarıdaki adımları tekrarlayın.
+
+*Bağımlılıklar, ortam yapılandırması ve uygulamayı çalıştırma adımları 4. haftada tamamlanacaktır.*
 
 ## 🤝 Çalışma düzeni
 
@@ -191,7 +204,7 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Gereksinim analizi ve kavramsal veri modeli | ✅ Belgeler ve ER diyagramı hazır |
-| 2 | Mantıksal tasarım ve veri tabanı gerçekleştirme | ⏳ Başlıyor |
+| 2 | Mantıksal tasarım ve veri tabanı gerçekleştirme | ✅ İlişkisel şema, `schema.sql` ve `seed.sql` hazır |
 | 3 | Sorgulama, bütünlük ve bütünleştirme | ⬜ |
 | 4 | Doğrulama, dokümantasyon ve nihai teslim | ⬜ |
 
