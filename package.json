@@ -4,9 +4,11 @@
   "type": "module",
   "main": "src/repositories.js",
   "scripts": {
+    "start": "node src/server.js",
     "test:crud": "node src/test-crud.js"
   },
   "dependencies": {
+    "express": "^4.21.2",
     "pg": "^8.13.1"
   }
 }

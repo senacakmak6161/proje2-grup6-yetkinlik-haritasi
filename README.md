@@ -150,17 +150,18 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 ## 🛠️ Teknoloji
 
 - **Veri tabanı:** PostgreSQL 16 (ilişkisel)
-- Uygulama katmanı (arka uç / arayüz) seçimi kesinleşince bu bölüm güncellenecektir.
+- **Uygulama / Web katmanı:** Node.js (ESM), Express, `pg`
 
 ## 📁 Klasör yapısı
 
 ```
 .
 ├── README.md
-├── docs/        Analiz ve tasarım belgeleri
-├── db/          SQL şema ve örnek veri betikleri (schema.sql, seed.sql)
-├── src/         Uygulama kaynak kodu – eklenecek
-└── tests/       Test belgeleri ve testler – eklenecek
+├── package.json
+├── docs/            Analiz, tasarım belgeleri, kullanım akışı ve ekran görüntüleri (`docs/ekranlar/`)
+├── db/              SQL şema ve örnek veri betikleri (schema.sql, seed.sql)
+├── src/             Veri erişim katmanı (CRUD) ve temel web uygulaması (Express)
+└── tests/           Test belgeleri ve testler – eklenecek
 ```
 
 ## 📚 Belgeler
@@ -171,10 +172,11 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 | [`02-gereksinimler.md`](docs/02-gereksinimler.md) | FR/NFR listesi, kabul kriterleri, yetki matrisi |
 | [`03-veri-sozlugu.md`](docs/03-veri-sozlugu.md) | Varlıklar, alanlar, ilişkiler, seviye ölçeği |
 | [`er-diyagrami-v1.png`](docs/er-diyagrami-v1.png) | ER diyagramı (kaynak: [`.mmd`](docs/er-diyagrami-v1.mmd)) |
+| [`kullanim-akisi.md`](docs/kullanim-akisi.md) | Temel web ekranları, doğrulama akışı ve ekran görüntüleri |
 
 ## 🖼️ Ekran görüntüleri
 
-*Arayüz geliştirildikçe eklenecektir (giriş, öğrenci profili, yetkinlik karşılaştırma, raporlar).*
+Temel CRUD ekranları ve hata mesajlarına ait ekran görüntüleri [`docs/ekranlar/`](docs/ekranlar/) klasöründe ve [`docs/kullanim-akisi.md`](docs/kullanim-akisi.md) belgesinde yer almaktadır.
 
 ## 🚀 Kurulum ve çalıştırma
 
@@ -190,7 +192,16 @@ psql -v ON_ERROR_STOP=1 -d proje2 -f db/seed.sql
 
 `seed.sql` boş tablolar için yazılmıştır ve bir kez çalıştırılır. Baştan başlamak için `dropdb proje2` ile veri tabanını silip yukarıdaki adımları tekrarlayın.
 
-*Bağımlılıklar, ortam yapılandırması ve uygulamayı çalıştırma adımları 4. haftada tamamlanacaktır.*
+### Web uygulamasını çalıştırma
+
+Gereksinim: Node.js (v18+).
+
+```bash
+npm install
+npm start
+```
+
+Uygulama varsayılan olarak `http://localhost:3000` adresinde çalışır. Gerekirse `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` ve `PORT` ortam değişkenleri ile bağlantı ayarları özelleştirilebilir. Veri erişim katmanı testleri için `npm run test:crud` komutu kullanılır.
 
 ## 🤝 Çalışma düzeni
 
