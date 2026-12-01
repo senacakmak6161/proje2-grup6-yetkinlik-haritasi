@@ -1,0 +1,12 @@
+{
+  "name": "staj-sektor-yetkinlik-haritasi",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/repositories.js",
+  "scripts": {
+    "test:crud": "node src/test-crud.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}
