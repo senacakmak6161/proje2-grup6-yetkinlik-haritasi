@@ -23,6 +23,7 @@ function mapPgError(err, entityLabel) {
   switch (err.code) {
     case '23505':
       return new AppError(`${entityLabel}: bu kayıt zaten mevcut (benzersiz alan çakışması).`, 'DUPLICATE_RECORD', 409);
+    case '23001':
     case '23503':
       return new AppError(
         `${entityLabel}: ilişkili kayıt bulunamadı veya bağlı kayıtlar olduğu için silme/işlem engellendi.`,

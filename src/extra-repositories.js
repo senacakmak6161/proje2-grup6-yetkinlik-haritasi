@@ -43,6 +43,7 @@ function mapPgError(err, entityLabel) {
   switch (err.code) {
     case '23505':
       return new AppError(`${entityLabel}: bu kayıt zaten mevcut (benzersiz alan çakışması).`, 'DUPLICATE_RECORD', 409);
+    case '23001':
     case '23503':
       return new AppError(
         `${entityLabel}: ilişkili kayıt bulunamadı veya bağlı kayıtlar olduğu için işlem engellendi.`,
@@ -789,6 +790,103 @@ export const dashboardRepo = {
       return rows;
     } catch (err) {
       throw mapPgError(err, 'Firma staj özeti');
+    }
+  },
+
+  async getFirmaDetail(firmaId) {
+    try {
+      const fid = validateId(firmaId, 'firma_id');
+      const { rows: firmaRows } = await pool.query(
+        `SELECT f.firma_id, f.ad, f.sehir, f.web_sitesi,
+                s.sektor_id, s.ad AS sektor_ad, s.aciklama AS sektor_aciklama
+         FROM firma f
+         JOIN sektor s ON s.sektor_id = f.sektor_id
+         WHERE f.firma_id = $1`,
+        [fid]
+      );
+      const firma = firmaRows[0];
+      if (!firma) return null;
+
+      const [{ rows: stajlar }, { rows: yetkinlikler }] = await Promise.all([
+        pool.query(
+          `SELECT st.staj_id, st.baslik, st.aciklama, st.durum,
+                  COALESCE(
+                    STRING_AGG(y.ad || ' (' || sy.min_seviye || ')', ', ' ORDER BY y.ad),
+                    ''
+                  ) AS yetkinlik_ozeti
+           FROM staj st
+           LEFT JOIN staj_yetkinlik sy ON sy.staj_id = st.staj_id
+           LEFT JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           WHERE st.firma_id = $1
+           GROUP BY st.staj_id, st.baslik, st.aciklama, st.durum
+           ORDER BY st.staj_id ASC`,
+          [fid]
+        ),
+        pool.query(
+          `SELECT y.yetkinlik_id, y.ad AS yetkinlik_ad, y.kategori,
+                  COUNT(DISTINCT sy.staj_id)::int AS ilan_sayisi,
+                  MAX(sy.min_seviye)::int AS max_min_seviye
+           FROM staj st
+           JOIN staj_yetkinlik sy ON sy.staj_id = st.staj_id
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           WHERE st.firma_id = $1
+           GROUP BY y.yetkinlik_id, y.ad, y.kategori
+           ORDER BY ilan_sayisi DESC, max_min_seviye DESC, y.ad ASC`,
+          [fid]
+        ),
+      ]);
+
+      return { firma, stajlar, yetkinlikler };
+    } catch (err) {
+      throw mapPgError(err, 'Firma detay');
+    }
+  },
+
+  async getStajMatchingStudents(stajId) {
+    try {
+      const sid = validateId(stajId, 'staj_id');
+      const { rows } = await pool.query(
+        `WITH req AS (
+           SELECT sy.yetkinlik_id, y.ad AS yetkinlik_ad, sy.min_seviye
+           FROM staj_yetkinlik sy
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           WHERE sy.staj_id = $1
+         )
+         SELECT o.ogrenci_id,
+                o.ad,
+                o.soyad,
+                o.bolum,
+                o.sinif,
+                COUNT(req.yetkinlik_id)::int AS toplam_sart,
+                COUNT(req.yetkinlik_id) FILTER (
+                  WHERE oy.seviye IS NOT NULL AND oy.seviye >= req.min_seviye
+                )::int AS karsilanan_sart,
+                COALESCE(
+                  STRING_AGG(
+                    CASE WHEN oy.seviye IS NULL OR oy.seviye < req.min_seviye
+                         THEN req.yetkinlik_ad || ' (hedef ' || req.min_seviye || ')'
+                    END,
+                    ', ' ORDER BY req.yetkinlik_ad
+                  ),
+                  ''
+                ) AS eksik_ozet
+         FROM ogrenci o
+         CROSS JOIN req
+         LEFT JOIN ogrenci_yetkinlik oy
+                ON oy.ogrenci_id = o.ogrenci_id
+               AND oy.yetkinlik_id = req.yetkinlik_id
+         GROUP BY o.ogrenci_id, o.ad, o.soyad, o.bolum, o.sinif
+         ORDER BY
+           (COUNT(req.yetkinlik_id) FILTER (WHERE oy.seviye IS NOT NULL AND oy.seviye >= req.min_seviye)::float / NULLIF(COUNT(req.yetkinlik_id), 0)) DESC,
+           o.ogrenci_id ASC`,
+        [sid]
+      );
+      return rows.map((r) => ({
+        ...r,
+        uyum_yuzdesi: r.toplam_sart > 0 ? Math.round((r.karsilanan_sart / r.toplam_sart) * 100) : null,
+      }));
+    } catch (err) {
+      throw mapPgError(err, 'İlana uygun öğrenciler');
     }
   },
 };

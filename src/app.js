@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import {
   attachSession,
   authenticateUser,
+  changePassword,
   createSession,
   destroySession,
+  getAdvisorCodeHint,
   getDemoPasswordHint,
   registerUser,
   requireAuth,
@@ -24,6 +26,7 @@ import { ValidationError } from './validate.js';
 import {
   renderCvRehberiPage,
   renderErrorPage,
+  renderFirmaDetail,
   renderFirmaForm,
   renderFirmaList,
   renderHomePage,
@@ -33,6 +36,7 @@ import {
   renderOgrenciDetail,
   renderOgrenciForm,
   renderOgrenciList,
+  renderPasswordPage,
   renderRaporlarPage,
   renderSektorForm,
   renderSektorList,
@@ -248,7 +252,7 @@ export function createApp() {
     }
     try {
       const sektorler = await sektorRepo.list();
-      return res.send(renderRegisterPage({ sektorler }));
+      return res.send(renderRegisterPage({ sektorler, advisorCode: getAdvisorCodeHint() }));
     } catch (err) {
       return next(err);
     }
@@ -269,6 +273,7 @@ export function createApp() {
             errorMessage: err.message,
             errorList: err.errors || [],
             sektorler,
+            advisorCode: getAdvisorCodeHint(),
           })
         );
       }
@@ -416,6 +421,7 @@ export function createApp() {
     try {
       const updated = await ogrenciRepo.update(targetId, { ...values, sinif: Number(values.sinif) });
       req.user.displayName = `${updated.ad} ${updated.soyad}`;
+      createSession(res, req.user);
       const mesaj = encodeURIComponent(`Profil bilgileriniz güncellendi.`);
       return res.redirect(`/ogrenciler/${updated.ogrenci_id}?mesaj=${mesaj}`);
     } catch (err) {
@@ -761,6 +767,26 @@ export function createApp() {
     }
   });
 
+  app.get('/firmalar/:id', requireRole('ogrenci', 'firma', 'danisman'), async (req, res, next) => {
+    try {
+      const targetId = parsePositiveInt(req.params.id);
+      if (!targetId) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Firma Bulunamadı', message: 'Firma kaydı bulunamadı.', user: req.user })
+        );
+      }
+      const detail = await dashboardRepo.getFirmaDetail(targetId);
+      if (!detail) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Firma Bulunamadı', message: 'Firma kaydı bulunamadı.', user: req.user })
+        );
+      }
+      return res.send(renderFirmaDetail({ detail, user: req.user }));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   app.get('/firmalar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
     try {
       const targetId = parsePositiveInt(req.params.id);
@@ -813,6 +839,7 @@ export function createApp() {
         web_sitesi: values.web_sitesi,
       });
       req.user.displayName = updated.ad;
+      createSession(res, req.user);
       return res.redirect(`/firmalar?mesaj=${encodeURIComponent(`"${updated.ad}" firması güncellendi.`)}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
@@ -834,7 +861,8 @@ export function createApp() {
     }
     try {
       await firmaRepo.remove(targetId);
-      return res.redirect(`/firmalar?mesaj=${encodeURIComponent('Firma kaydı silindi.')}`);
+      destroySession(req, res);
+      return res.redirect(`/giris?mesaj=${encodeURIComponent('Firma kaydı silindi ve oturumunuz kapatıldı.')}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
         const hata =
@@ -950,9 +978,13 @@ export function createApp() {
           renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
         );
       }
-      const [yetkinlikler, tumYetkinlikler] = await Promise.all([
+      const canSeeCandidates =
+        req.user.rol === 'danisman' ||
+        (req.user.rol === 'firma' && Number(req.user.firma_id) === Number(staj.firma_id));
+      const [yetkinlikler, tumYetkinlikler, matchingStudents] = await Promise.all([
         stajYetkinlikRepo.listByStaj(staj.staj_id),
         yetkinlikRepo.list(),
+        canSeeCandidates ? dashboardRepo.getStajMatchingStudents(staj.staj_id) : Promise.resolve([]),
       ]);
       const { successMessage, errorMessage } = extractFlash(req);
       return res.send(
@@ -960,6 +992,7 @@ export function createApp() {
           staj,
           yetkinlikler,
           tumYetkinlikler,
+          matchingStudents,
           user: req.user,
           successMessage,
           errorMessage,
@@ -1228,6 +1261,66 @@ export function createApp() {
       );
     } catch (err) {
       next(err);
+    }
+  });
+
+  app.get('/raporlar/csv', requireRole('danisman'), async (req, res, next) => {
+    try {
+      const sektor_id = typeof req.query.sektor_id === 'string' && req.query.sektor_id.trim() ? req.query.sektor_id.trim() : undefined;
+      const staj_id = typeof req.query.staj_id === 'string' && req.query.staj_id.trim() ? req.query.staj_id.trim() : undefined;
+
+      const [talepRaporu, boslukRaporu] = await Promise.all([
+        raporRepo.enCokTalepEdilenYetkinlikler({ sektor_id }),
+        raporRepo.ogrenciYetkinlikBosluklari({ sektor_id, staj_id }),
+      ]);
+
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        'Bölüm,Yetkinlik / Öğrenci,Kategori / Bölüm,Değer 1,Değer 2',
+        ...talepRaporu.map((r) =>
+          [esc('Talep'), esc(r.yetkinlik_ad), esc(r.kategori), esc(`${r.pozisyon_sayisi} pozisyon`), esc(`ort ${r.ortalama_min_seviye}/5`)].join(',')
+        ),
+        ...boslukRaporu.yetkinlikBosluklari.map((r) =>
+          [esc('Yetkinlik Boşluğu'), esc(r.yetkinlik_ad), esc(r.kategori), esc(`hedef ${r.hedef_seviye}/5`), esc(`${r.eksik_ogrenci_sayisi}/${r.toplam_ogrenci} eksik`)].join(',')
+        ),
+        ...boslukRaporu.ikiVeyaFazlaEksikOgrenciler.map((r) =>
+          [esc('Eksik Öğrenci (2+)'), esc(`${r.ad} ${r.soyad}`), esc(`${r.bolum} (${r.sinif}. sınıf)`), esc(`${r.eksik_sayisi} eksik`), esc(r.eksik_yetkinlikler)].join(',')
+        ),
+      ];
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="yetkinlik-raporu.csv"');
+      res.send(`\uFEFF${lines.join('\r\n')}`);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/hesap/parola', (req, res) => {
+    const { successMessage, errorMessage } = extractFlash(req);
+    res.send(renderPasswordPage({ user: req.user, successMessage, errorMessage }));
+  });
+
+  app.post('/hesap/parola', async (req, res, next) => {
+    try {
+      await changePassword(
+        req.user.kullanici_id,
+        req.body.mevcut_parola,
+        req.body.yeni_parola,
+        req.body.yeni_parola_tekrar
+      );
+      return res.redirect(`/hesap/parola?mesaj=${encodeURIComponent('Parolanız güncellendi.')}`);
+    } catch (err) {
+      if (err.status === 400) {
+        return res.status(400).send(
+          renderPasswordPage({
+            user: req.user,
+            errorMessage: err.message,
+            errorList: err.errors || [],
+          })
+        );
+      }
+      return next(err);
     }
   });
 

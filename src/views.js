@@ -223,9 +223,12 @@ export function renderLayout({
             ${user.displayName !== roleText ? `<div class="user-role">${escapeHtml(roleText)}</div>` : ''}
           </div>
         </div>
-        <form method="POST" action="/cikis" class="inline-form">
-          <button type="submit" class="btn btn-ghost">Çıkış</button>
-        </form>
+        <div style="display:flex;align-items:center;gap:2px;flex-shrink:0;">
+          <a href="/hesap/parola" class="btn btn-ghost" title="Parola Değiştir">Parola</a>
+          <form method="POST" action="/cikis" class="inline-form">
+            <button type="submit" class="btn btn-ghost">Çıkış</button>
+          </form>
+        </div>
       </div>
     `
     : '';
@@ -356,9 +359,9 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
         <div class="demo-row">
           <div>
             <div>Öğrenci</div>
-            <code>ogrenci.alfa@okul.example</code>
+            <code>kerem.aydin@okul.example</code>
           </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('ogrenci.alfa@okul.example')">Doldur</button>
+          <button type="button" class="demo-fill-btn" onclick="fillDemo('kerem.aydin@okul.example')">Doldur</button>
         </div>
         <div class="demo-row">
           <div>
@@ -428,7 +431,7 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
 </html>`;
 }
 
-export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [] }) {
+export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [], advisorCode = '' }) {
   const rol = ['ogrenci', 'firma', 'danisman'].includes(values.rol) ? values.rol : 'ogrenci';
   const sektorOptions = sektorler
     .map(
@@ -541,6 +544,14 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
             </div>
           </div>
 
+          <div id="fields-danisman" style="${rol === 'danisman' ? '' : 'display:none;'}">
+            <div class="form-group">
+              <label for="danisman_kodu" class="form-label">Akademisyen Doğrulama Kodu <span class="req">*</span></label>
+              <input type="text" id="danisman_kodu" name="danisman_kodu" value="${escapeHtml(values.danisman_kodu)}" placeholder="Bölüm başkanlığı yetki kodu" class="form-control" />
+              <div class="form-hint">Danışman hesabı yalnızca okul/bölüm doğrulama koduyla açılır.${advisorCode ? ` (Test kodu: <code>${escapeHtml(advisorCode)}</code>)` : ''}</div>
+            </div>
+          </div>
+
           <div class="form-group">
             <label for="eposta" class="form-label">E-posta <span class="req">*</span></label>
             <input type="email" id="eposta" name="eposta" value="${escapeHtml(values.eposta)}" placeholder="ad@okul.example" class="form-control" autocomplete="username" />
@@ -567,6 +578,7 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
     function switchRole(role) {
       document.getElementById('fields-ogrenci').style.display = role === 'ogrenci' ? '' : 'none';
       document.getElementById('fields-firma').style.display = role === 'firma' ? '' : 'none';
+      document.getElementById('fields-danisman').style.display = role === 'danisman' ? '' : 'none';
       document.querySelectorAll('.role-tab').forEach(function (tab) {
         var input = tab.querySelector('input');
         tab.classList.toggle('active', input && input.value === role);
@@ -624,33 +636,6 @@ export function renderHomePage({
     )
     .join('');
 
-  const visibleStajlar =
-    user.rol === 'firma'
-      ? firmaStajlar
-      : stajlar.slice(0, 6);
-
-  const stajRows =
-    visibleStajlar.length === 0
-      ? `<tr><td colspan="4" class="empty-state">Kayıtlı staj ilanı bulunmuyor.</td></tr>`
-      : visibleStajlar
-          .map(
-            (s) => `
-          <tr>
-            <td><a href="/stajlar/${escapeHtml(s.staj_id)}"><strong>${escapeHtml(s.baslik)}</strong></a></td>
-            <td>${escapeHtml(s.firma_ad || s.yetkinlik_listesi || '—')}</td>
-            <td><span class="status-dot ${s.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(s.durum)}</span></td>
-            <td style="text-align:right;">
-              ${
-                user.rol === 'ogrenci'
-                  ? `<a href="/karsilastirma?staj_id=${escapeHtml(s.staj_id)}">Karşılaştır</a>`
-                  : `<a href="/stajlar/${escapeHtml(s.staj_id)}">${user.rol === 'firma' ? 'Yetkinlikler' : 'Detay'}</a>`
-              }
-            </td>
-          </tr>
-        `
-          )
-          .join('');
-
   const quickItems =
     user.rol === 'ogrenci'
       ? [
@@ -696,41 +681,56 @@ export function renderHomePage({
           })
           .join('');
 
-  let roleSecondBlock = '';
+  let primaryBlock = '';
   if (user.rol === 'ogrenci') {
     const matchRows =
       studentMatches.length === 0
-        ? `<tr><td colspan="3" class="empty-state">Açık staj ilanı bulunmuyor.</td></tr>`
+        ? `<tr><td colspan="4" class="empty-state">Açık staj ilanı bulunmuyor.</td></tr>`
         : studentMatches
             .map((m) => {
               const pctClass =
                 m.uyum_yuzdesi === null ? '' : m.uyum_yuzdesi >= 75 ? 'pct-high' : m.uyum_yuzdesi >= 40 ? 'pct-mid' : 'pct-low';
+              const barColor =
+                m.uyum_yuzdesi === null ? '#d4d4d8' : m.uyum_yuzdesi >= 75 ? '#16a34a' : m.uyum_yuzdesi >= 40 ? '#d97706' : '#dc2626';
+              const width = m.uyum_yuzdesi === null ? 0 : m.uyum_yuzdesi;
               return `
             <tr>
-              <td><strong>${escapeHtml(m.baslik)}</strong><div class="text-muted" style="font-size:12px;">${escapeHtml(m.firma_ad)}</div></td>
-              <td>${
-                m.uyum_yuzdesi === null
-                  ? '<span class="text-muted">Şart yok</span>'
-                  : `<span class="pct-badge ${pctClass}">%${escapeHtml(m.uyum_yuzdesi)}</span> <span class="text-muted">(${escapeHtml(m.karsilanan_sart)}/${escapeHtml(m.toplam_sart)})</span>`
-              }</td>
-              <td style="text-align:right;"><a href="/karsilastirma?staj_id=${escapeHtml(m.staj_id)}">Detay</a></td>
+              <td>
+                <a href="/stajlar/${escapeHtml(m.staj_id)}"><strong>${escapeHtml(m.baslik)}</strong></a>
+                <div class="text-muted" style="font-size:12px;">${escapeHtml(m.firma_ad)}</div>
+              </td>
+              <td>
+                ${
+                  m.uyum_yuzdesi === null
+                    ? '<span class="text-muted">Şart tanımlanmamış</span>'
+                    : `<div class="bar-cell">
+                        <div class="bar-track"><div class="bar-fill" style="width:${width}%;background:${barColor};"></div></div>
+                        <span class="pct-badge ${pctClass}">%${escapeHtml(m.uyum_yuzdesi)}</span>
+                      </div>`
+                }
+              </td>
+              <td class="text-muted" style="font-size:12.5px;">
+                ${m.uyum_yuzdesi === null ? '—' : `${escapeHtml(m.karsilanan_sart)}/${escapeHtml(m.toplam_sart)} şart`}
+              </td>
+              <td style="text-align:right;"><a href="/karsilastirma?staj_id=${escapeHtml(m.staj_id)}">Karşılaştır</a></td>
             </tr>
           `;
             })
             .join('');
 
-    roleSecondBlock = `
+    primaryBlock = `
       <section>
         <div class="section-title">
           <span>Açık İlanlarla Uyumunuz</span>
-          <a href="/karsilastirma" style="font-size:12.5px;font-weight:500;">Karşılaştırma</a>
+          <a href="/karsilastirma" style="font-size:12.5px;font-weight:500;">Karşılaştırma ekranı</a>
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Pozisyon</th>
-                <th>Uyum</th>
+                <th>Uyum Oranı</th>
+                <th>Karşılanan</th>
                 <th></th>
               </tr>
             </thead>
@@ -744,7 +744,7 @@ export function renderHomePage({
       ogrenciler.length === 0
         ? `<tr><td colspan="3" class="empty-state">Kayıtlı öğrenci yok.</td></tr>`
         : ogrenciler
-            .slice(0, 5)
+            .slice(0, 6)
             .map(
               (o) => `
             <tr>
@@ -756,7 +756,7 @@ export function renderHomePage({
             )
             .join('');
 
-    roleSecondBlock = `
+    primaryBlock = `
       <section>
         <div class="section-title">
           <span>Öğrenci Yetkinlik Özeti</span>
@@ -779,20 +779,21 @@ export function renderHomePage({
   } else {
     const reqRows =
       firmaStajlar.length === 0
-        ? `<tr><td colspan="3" class="empty-state">Henüz ilanınız yok.</td></tr>`
+        ? `<tr><td colspan="4" class="empty-state">Henüz ilanınız yok.</td></tr>`
         : firmaStajlar
             .map(
               (s) => `
             <tr>
               <td><a href="/stajlar/${escapeHtml(s.staj_id)}"><strong>${escapeHtml(s.baslik)}</strong></a></td>
-              <td>${escapeHtml(s.yetkinlik_sayisi)} şart</td>
+              <td><span class="status-dot ${s.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(s.durum)}</span></td>
               <td style="font-size:12.5px;">${s.yetkinlik_listesi ? escapeHtml(s.yetkinlik_listesi) : '<span class="text-muted">Henüz tanımlanmadı</span>'}</td>
+              <td style="text-align:right;"><a href="/stajlar/${escapeHtml(s.staj_id)}">Yetkinlikler</a></td>
             </tr>
           `
             )
             .join('');
 
-    roleSecondBlock = `
+    primaryBlock = `
       <section>
         <div class="section-title">
           <span>İlanlarınızın Yetkinlik Şartları</span>
@@ -803,8 +804,9 @@ export function renderHomePage({
             <thead>
               <tr>
                 <th>İlan</th>
-                <th>Şart</th>
+                <th>Durum</th>
                 <th>İstenen Yetkinlikler</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>${reqRows}</tbody>
@@ -813,6 +815,16 @@ export function renderHomePage({
       </section>
     `;
   }
+
+  const demandChartBlock = `
+    <section>
+      <div class="section-title">
+        <span>Yetkinlik Talep Grafiği</span>
+        ${user.rol === 'danisman' ? '<a href="/raporlar" style="font-size:12.5px;font-weight:500;">Detaylı rapor</a>' : '<a href="/yetkinlikler" style="font-size:12.5px;font-weight:500;">Sözlük</a>'}
+      </div>
+      ${renderColumnChart(topYetkinlikler.slice(0, 6))}
+    </section>
+  `;
 
   const bannerCta =
     user.rol === 'ogrenci'
@@ -826,7 +838,7 @@ export function renderHomePage({
       <div class="home-banner-content">
         <div class="home-banner-role">${escapeHtml(roleLabel(user.rol))} Paneli</div>
         <h1 class="home-banner-title">Hoş geldiniz, ${escapeHtml(user.displayName)}</h1>
-        <p class="home-banner-sub">Güncel staj ilanları, yetkinlik dağılımları ve eşleştirme verileri aşağıda özetlenmiştir.</p>
+        <p class="home-banner-sub">Rolünüze özel eşleştirme özeti, yetkinlik dağılımları ve talep grafikleri aşağıda yer alır.</p>
       </div>
       <div class="home-banner-action">${bannerCta}</div>
     </section>
@@ -834,25 +846,7 @@ export function renderHomePage({
     <div class="metric-strip">${metricHtml}</div>
 
     <div class="home-columns">
-      <section>
-        <div class="section-title">
-          <span>${user.rol === 'firma' ? 'Firmanızın Staj İlanları' : 'Güncel Staj Pozisyonları'}</span>
-          <a href="/stajlar" style="font-size:12.5px;font-weight:500;">Tümünü gör</a>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Pozisyon</th>
-                <th>${user.rol === 'firma' ? 'Gerekli Yetkinlikler' : 'Firma'}</th>
-                <th>Durum</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>${stajRows}</tbody>
-          </table>
-        </div>
-      </section>
+      ${primaryBlock}
 
       <aside>
         <div class="section-title"><span>Yetkinlik Dağılımı</span></div>
@@ -895,7 +889,7 @@ export function renderHomePage({
         </div>
       </section>
 
-      ${roleSecondBlock}
+      ${demandChartBlock}
     </div>
   `;
 
@@ -1161,7 +1155,7 @@ export function renderFirmaList({ items, user, successMessage, errorMessage }) {
             return `
           <tr>
             <td class="col-id">#${escapeHtml(item.firma_id)}</td>
-            <td><strong>${escapeHtml(item.ad)}</strong></td>
+            <td><a href="/firmalar/${escapeHtml(item.firma_id)}"><strong>${escapeHtml(item.ad)}</strong></a></td>
             <td><span class="tag">${escapeHtml(item.sektor_ad)}</span></td>
             <td>${item.sehir ? escapeHtml(item.sehir) : '<span class="text-muted">—</span>'}</td>
             <td>${item.web_sitesi ? `<code>${escapeHtml(item.web_sitesi)}</code>` : '<span class="text-muted">—</span>'}</td>
@@ -1169,12 +1163,16 @@ export function renderFirmaList({ items, user, successMessage, errorMessage }) {
               ${
                 canEditOwn
                   ? `<div class="row-actions">
+                      <a href="/firmalar/${escapeHtml(item.firma_id)}">Detay</a>
                       <a href="/firmalar/${escapeHtml(item.firma_id)}/duzenle">Düzenle</a>
                       <form method="POST" action="/firmalar/${escapeHtml(item.firma_id)}/sil" class="inline-form">
                         <button type="submit" class="link-btn">Sil</button>
                       </form>
                     </div>`
-                  : `<a href="/stajlar?firma_id=${escapeHtml(item.firma_id)}">İlanları gör</a>`
+                  : `<div class="row-actions">
+                      <a href="/firmalar/${escapeHtml(item.firma_id)}">Hakkında</a>
+                      <a href="/stajlar?firma_id=${escapeHtml(item.firma_id)}">İlanları gör</a>
+                    </div>`
               }
             </td>
           </tr>
@@ -1208,6 +1206,111 @@ export function renderFirmaList({ items, user, successMessage, errorMessage }) {
   `;
 
   return renderLayout({ title: isFirma ? 'Firma Profilim' : 'Firmalar', activeNav: 'firmalar', content, user, successMessage, errorMessage });
+}
+
+export function renderFirmaDetail({ detail, user }) {
+  const { firma, stajlar, yetkinlikler } = detail;
+  const isOwnFirma = user?.rol === 'firma' && Number(user.firma_id) === Number(firma.firma_id);
+  const openCount = stajlar.filter((s) => s.durum === 'Açık').length;
+
+  const skillRows =
+    yetkinlikler.length === 0
+      ? `<p class="text-muted" style="font-size:13px;margin:0;">Bu firma için henüz pozisyon yetkinliği tanımlanmamış.</p>`
+      : `<div class="skill-bar-list">
+          ${yetkinlikler
+            .map(
+              (y) => `
+            <div>
+              <div class="skill-bar-head">
+                <span class="skill-bar-name">${escapeHtml(y.yetkinlik_ad)} <span class="tag" style="margin-left:4px;">${escapeHtml(y.kategori)}</span></span>
+                <span class="skill-bar-meta">${escapeHtml(y.ilan_sayisi)} ilan · min ${escapeHtml(y.max_min_seviye)}/5</span>
+              </div>
+              ${renderLevelMeter(y.max_min_seviye)}
+            </div>
+          `
+            )
+            .join('')}
+        </div>`;
+
+  const stajRows =
+    stajlar.length === 0
+      ? `<tr><td colspan="4" class="empty-state">Bu firmaya ait staj ilanı bulunmuyor.</td></tr>`
+      : stajlar
+          .map(
+            (s) => `
+          <tr>
+            <td>
+              <a href="/stajlar/${escapeHtml(s.staj_id)}"><strong>${escapeHtml(s.baslik)}</strong></a>
+              ${s.aciklama ? `<div class="text-muted" style="font-size:12px;">${escapeHtml(s.aciklama)}</div>` : ''}
+            </td>
+            <td style="font-size:12.5px;">${s.yetkinlik_ozeti ? escapeHtml(s.yetkinlik_ozeti) : '<span class="text-muted">—</span>'}</td>
+            <td><span class="status-dot ${s.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(s.durum)}</span></td>
+            <td style="text-align:right;">
+              <div class="row-actions" style="justify-content:flex-end;">
+                <a href="/stajlar/${escapeHtml(s.staj_id)}">Detay</a>
+                ${user?.rol === 'ogrenci' ? `<a href="/karsilastirma?staj_id=${escapeHtml(s.staj_id)}">Karşılaştır</a>` : ''}
+              </div>
+            </td>
+          </tr>
+        `
+          )
+          .join('');
+
+  const content = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">${escapeHtml(firma.ad)}</h1>
+        <p class="page-sub">${escapeHtml(firma.sektor_ad)}${firma.sehir ? ` · ${escapeHtml(firma.sehir)}` : ''}</p>
+      </div>
+      <div style="display:flex;gap:8px;">
+        ${isOwnFirma ? `<a href="/firmalar/${escapeHtml(firma.firma_id)}/duzenle" class="btn btn-primary btn-sm">Profili Düzenle</a>` : ''}
+        <a href="/firmalar" class="btn btn-secondary btn-sm">Firmalara dön</a>
+      </div>
+    </div>
+
+    <div class="detail-split">
+      <section>
+        <div class="section-title"><span>Firma Hakkında</span></div>
+        <table class="meta-table">
+          <tbody>
+            <tr><th>Firma Adı</th><td><strong>${escapeHtml(firma.ad)}</strong></td></tr>
+            <tr><th>Sektör</th><td><span class="tag">${escapeHtml(firma.sektor_ad)}</span></td></tr>
+            <tr><th>Faaliyet Alanı</th><td>${firma.sektor_aciklama ? escapeHtml(firma.sektor_aciklama) : '<span class="text-muted">—</span>'}</td></tr>
+            <tr><th>Şehir</th><td>${firma.sehir ? escapeHtml(firma.sehir) : '<span class="text-muted">Belirtilmemiş</span>'}</td></tr>
+            <tr><th>Web Sitesi</th><td>${firma.web_sitesi ? `<code>${escapeHtml(firma.web_sitesi)}</code>` : '<span class="text-muted">Belirtilmemiş</span>'}</td></tr>
+            <tr><th>Staj İlanları</th><td>${escapeHtml(stajlar.length)} toplam · ${escapeHtml(openCount)} açık</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <aside class="side-panel">
+        <h2>Firmada Aranan Yetkinlikler</h2>
+        ${skillRows}
+      </aside>
+    </div>
+
+    <section>
+      <div class="section-title">
+        <span>Firmanın Staj Pozisyonları (${escapeHtml(stajlar.length)})</span>
+        <a href="/stajlar?firma_id=${escapeHtml(firma.firma_id)}" style="font-size:12.5px;font-weight:500;">İlanlarda filtrele</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pozisyon</th>
+              <th>Gerekli Yetkinlikler</th>
+              <th>Durum</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${stajRows}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+
+  return renderLayout({ title: firma.ad, activeNav: 'firmalar', content, user });
 }
 
 export function renderFirmaForm({ mode = 'create', id = null, values = {}, sektorler = [], fieldErrors = {}, errorMessage = '', user }) {
@@ -1466,6 +1569,7 @@ export function renderStajDetail({
   staj,
   yetkinlikler,
   tumYetkinlikler,
+  matchingStudents = [],
   user,
   successMessage = '',
   errorMessage = '',
@@ -1578,6 +1682,52 @@ export function renderStajDetail({
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
+
+    ${
+      matchingStudents.length > 0
+        ? `
+    <section style="margin-top:28px;">
+      <div class="section-title"><span>İlana En Uygun Öğrenciler (${escapeHtml(matchingStudents.length)})</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Öğrenci</th>
+              <th>Bölüm / Sınıf</th>
+              <th>Uyum Oranı</th>
+              <th>Eksik Yetkinlikler</th>
+              ${user?.rol === 'danisman' ? '<th></th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${matchingStudents
+              .map((m) => {
+                const pctClass = m.uyum_yuzdesi >= 75 ? 'pct-high' : m.uyum_yuzdesi >= 40 ? 'pct-mid' : 'pct-low';
+                const barColor = m.uyum_yuzdesi >= 75 ? '#16a34a' : m.uyum_yuzdesi >= 40 ? '#d97706' : '#dc2626';
+                return `
+              <tr>
+                <td><strong>${escapeHtml(m.ad)} ${escapeHtml(m.soyad)}</strong></td>
+                <td class="text-muted" style="font-size:12.5px;">${escapeHtml(m.bolum)} · ${escapeHtml(m.sinif)}. sınıf</td>
+                <td>
+                  <div class="bar-cell">
+                    <div class="bar-track"><div class="bar-fill" style="width:${m.uyum_yuzdesi}%;background:${barColor};"></div></div>
+                    <span class="pct-badge ${pctClass}">%${escapeHtml(m.uyum_yuzdesi)}</span>
+                    <span class="text-muted" style="font-size:12px;">(${escapeHtml(m.karsilanan_sart)}/${escapeHtml(m.toplam_sart)})</span>
+                  </div>
+                </td>
+                <td style="font-size:12.5px;">${m.eksik_ozet ? escapeHtml(m.eksik_ozet) : '<span style="color:var(--ok);font-weight:500;">Tüm şartları karşılıyor</span>'}</td>
+                ${user?.rol === 'danisman' ? `<td style="text-align:right;"><a href="/karsilastirma?ogrenci_id=${escapeHtml(m.ogrenci_id)}&staj_id=${escapeHtml(staj.staj_id)}">Detay</a></td>` : ''}
+              </tr>
+            `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    `
+        : ''
+    }
   `;
 
   return renderLayout({
@@ -2126,6 +2276,10 @@ export function renderRaporlarPage({
           .join('');
 
   const hasFilter = Boolean(filters.sektor_id || filters.staj_id);
+  const csvParams = new URLSearchParams();
+  if (filters.sektor_id) csvParams.set('sektor_id', filters.sektor_id);
+  if (filters.staj_id) csvParams.set('staj_id', filters.staj_id);
+  const csvHref = `/raporlar/csv${csvParams.toString() ? `?${csvParams.toString()}` : ''}`;
 
   const content = `
     <div class="page-head">
@@ -2133,6 +2287,7 @@ export function renderRaporlarPage({
         <h1 class="page-title">Raporlar</h1>
         <p class="page-sub">En çok talep edilen yetkinlikler ve öğrenci boşluk analizi</p>
       </div>
+      <a href="${csvHref}" class="btn btn-secondary btn-sm">CSV İndir</a>
     </div>
 
     <form method="GET" action="/raporlar" class="filter-bar">
@@ -2382,5 +2537,45 @@ export function renderCvRehberiPage({ ogrenci = null, yetkinlikler = [], topYetk
     activeNav: 'cv',
     content,
     user,
+  });
+}
+
+export function renderPasswordPage({ user, successMessage = '', errorMessage = '', errorList = [] }) {
+  const content = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Parola Değiştir</h1>
+        <p class="page-sub">${escapeHtml(user.eposta)} hesabının parolasını güncelleyin.</p>
+      </div>
+      <a href="/" class="btn btn-secondary btn-sm">Ana sayfaya dön</a>
+    </div>
+
+    <form method="POST" action="/hesap/parola" class="form-box" novalidate>
+      <div class="form-group">
+        <label for="mevcut_parola" class="form-label">Mevcut Parola <span class="req">*</span></label>
+        <input type="password" id="mevcut_parola" name="mevcut_parola" class="form-control" autocomplete="current-password" />
+      </div>
+      <div class="form-group">
+        <label for="yeni_parola" class="form-label">Yeni Parola <span class="req">*</span></label>
+        <input type="password" id="yeni_parola" name="yeni_parola" placeholder="En az 6 karakter" class="form-control" autocomplete="new-password" />
+      </div>
+      <div class="form-group">
+        <label for="yeni_parola_tekrar" class="form-label">Yeni Parola Tekrar <span class="req">*</span></label>
+        <input type="password" id="yeni_parola_tekrar" name="yeni_parola_tekrar" class="form-control" autocomplete="new-password" />
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Parolayı Güncelle</button>
+        <a href="/" class="btn btn-secondary">İptal</a>
+      </div>
+    </form>
+  `;
+
+  return renderLayout({
+    title: 'Parola Değiştir',
+    content,
+    user,
+    successMessage,
+    errorMessage,
+    errorList,
   });
 }

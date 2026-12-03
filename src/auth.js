@@ -3,7 +3,38 @@ import { pool } from './db.js';
 
 const SESSION_COOKIE = 'yetkinlik_sid';
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Demo1234!';
-const sessions = new Map();
+const ADVISOR_CODE = process.env.ADVISOR_INVITE_CODE || 'DANISMAN-2026';
+const SESSION_SECRET = process.env.SESSION_SECRET || 'yetkinharita-dev-session-secret-v1';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function signSession(user) {
+  const payload = Buffer.from(
+    JSON.stringify({ ...user, exp: Date.now() + SESSION_TTL_MS })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySession(token) {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data || !data.kullanici_id || typeof data.exp !== 'number' || data.exp < Date.now()) {
+      return null;
+    }
+    const { exp, ...user } = data;
+    return user;
+  } catch {
+    return null;
+  }
+}
 
 export function hashPassword(plainPassword) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -87,21 +118,15 @@ function parseCookies(cookieHeader) {
 }
 
 export function createSession(res, user) {
-  const sid = crypto.randomBytes(32).toString('hex');
-  sessions.set(sid, user);
+  const token = signSession(user);
   res.setHeader(
     'Set-Cookie',
-    `${SESSION_COOKIE}=${encodeURIComponent(sid)}; HttpOnly; SameSite=Lax; Path=/`
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
   );
-  return sid;
+  return token;
 }
 
-export function destroySession(req, res) {
-  const cookies = parseCookies(req.headers.cookie);
-  const sid = cookies[SESSION_COOKIE];
-  if (sid) {
-    sessions.delete(sid);
-  }
+export function destroySession(_req, res) {
   res.setHeader(
     'Set-Cookie',
     `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`
@@ -110,8 +135,8 @@ export function destroySession(req, res) {
 
 export function attachSession(req, _res, next) {
   const cookies = parseCookies(req.headers.cookie);
-  const sid = cookies[SESSION_COOKIE];
-  req.user = sid && sessions.has(sid) ? sessions.get(sid) : null;
+  const token = cookies[SESSION_COOKIE];
+  req.user = token ? verifySession(token) : null;
   next();
 }
 
@@ -125,6 +150,42 @@ export function requireAuth(req, res, next) {
 
 export function getDemoPasswordHint() {
   return DEMO_PASSWORD;
+}
+
+export function getAdvisorCodeHint() {
+  return ADVISOR_CODE;
+}
+
+export async function changePassword(kullaniciId, currentPassword, newPassword, confirmPassword) {
+  const errors = [];
+  if (!currentPassword) errors.push('Mevcut parola zorunludur.');
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    errors.push('Yeni parola en az 6 karakter olmalıdır.');
+  } else if (newPassword !== confirmPassword) {
+    errors.push('Yeni parola ve tekrarı eşleşmiyor.');
+  }
+  if (errors.length > 0) {
+    const err = new Error('Parola bilgileri geçersiz.');
+    err.status = 400;
+    err.errors = errors;
+    throw err;
+  }
+
+  const { rows } = await pool.query(
+    `SELECT parola_ozeti FROM kullanici WHERE kullanici_id = $1`,
+    [kullaniciId]
+  );
+  if (!rows[0] || !verifyPassword(currentPassword, rows[0].parola_ozeti)) {
+    const err = new Error('Mevcut parolanız hatalı.');
+    err.status = 400;
+    throw err;
+  }
+
+  const nextHash = hashPassword(newPassword);
+  await pool.query(
+    `UPDATE kullanici SET parola_ozeti = $1 WHERE kullanici_id = $2`,
+    [nextHash, kullaniciId]
+  );
 }
 
 export async function registerUser(input) {
@@ -170,6 +231,13 @@ export async function registerUser(input) {
     webSitesi = typeof input.web_sitesi === 'string' && input.web_sitesi.trim() ? input.web_sitesi.trim() : null;
     if (!firmaAd) errors.push('Firma adı zorunludur.');
     if (!Number.isInteger(sektorId) || sektorId <= 0) errors.push('Sektör seçimi zorunludur.');
+  } else if (rol === 'danisman') {
+    const girilenKod = typeof input.danisman_kodu === 'string' ? input.danisman_kodu.trim().toUpperCase() : '';
+    if (!girilenKod) {
+      errors.push('Danışman (akademisyen) doğrulama kodu zorunludur.');
+    } else if (girilenKod !== ADVISOR_CODE.toUpperCase()) {
+      errors.push('Danışman doğrulama kodu hatalı. Bölüm başkanlığından alınan yetki kodunu girin.');
+    }
   }
 
   if (errors.length > 0) {
