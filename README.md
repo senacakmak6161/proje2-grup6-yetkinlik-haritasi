@@ -30,28 +30,34 @@ Projenin asıl odağı arayüzden çok **veri modelidir**: doğru varlıklar ve 
 | 🧑‍🏫 **Danışman** | Yetkinlik sözlüğünü ve sektörleri yönetir, öğrenci–yetkinlik boşluklarını ve talep raporlarını inceler |
 | 🏢 **Firma temsilcisi** | Firmasını ve staj pozisyonlarını, gereken yetkinlik ve minimum seviyeleriyle birlikte tanımlar |
 
-Tüm roller tek bir giriş sayfasını kullanır; ekranlar ve yetkiler hesabın rolüne göre belirlenir.
+Tüm roller tek bir giriş sayfasını kullanır; ekranlar ve yetkiler hesabın rolüne göre belirlenir. Yeni hesaplar **Kayıt Ol** sayfasından açılır; danışman hesabı açmak için davet kodu gerekir.
 
 ## ⚙️ İşlevler
 
-> Aşağıdakiler planlanan işlevlerdir; ayrıntılı kabul kriterleri [`docs/02-gereksinimler.md`](docs/02-gereksinimler.md) dosyasındadır.
+Ayrıntılı kabul kriterleri [`docs/02-gereksinimler.md`](docs/02-gereksinimler.md) dosyasındadır.
 
-| Kod | İşlev |
-|---|---|
-| FR-01 | Öğrenci profili yönetimi (ekle, listele, güncelle, sil) |
-| FR-02 | Yetkinlik sözlüğü yönetimi |
-| FR-03 | Öğrenciye seviyeli yetkinlik atama |
-| FR-04 | Firma profili yönetimi |
-| FR-05 | Sektör tanımları |
-| FR-06 | Staj/pozisyon yönetimi |
-| FR-07 | Pozisyon için gerekli yetkinlik ve minimum seviye tanımlama |
-| FR-08 | Öğrenci–pozisyon yetkinlik karşılaştırması (karşılanan / eksik) |
-| FR-09 | Teknoloji, sektör, firma ve düzeye göre filtreleme |
-| FR-10 | Rapor: en çok talep edilen yetkinlikler |
-| FR-11 | Rapor: öğrenci–yetkinlik boşlukları |
-| FR-12 | Öğrenci yetkinlik profili özeti |
-| FR-13 | Giriş / çıkış |
-| FR-14 | Rol bazlı yetkilendirme |
+| Kod | İşlev | Durum |
+|---|---|:---:|
+| FR-01 | Öğrenci profili yönetimi (kayıt, listeleme, güncelleme) | ✅ |
+| FR-02 | Yetkinlik sözlüğü yönetimi (arama ve kategori filtresiyle) | ✅ |
+| FR-03 | Öğrenciye seviyeli yetkinlik atama | ✅ |
+| FR-04 | Firma profili yönetimi ve firma detay sayfası | ✅ |
+| FR-05 | Sektör tanımları | ✅ |
+| FR-06 | Staj/pozisyon yönetimi | ✅ |
+| FR-07 | Pozisyon için gerekli yetkinlik ve minimum seviye tanımlama | ✅ |
+| FR-08 | Öğrenci–pozisyon yetkinlik karşılaştırması (karşılanan / eksik) | ✅ |
+| FR-09 | Teknoloji, sektör, firma, düzey ve duruma göre staj filtreleme | ✅ |
+| FR-10 | Rapor: en çok talep edilen yetkinlikler | ✅ |
+| FR-11 | Rapor: öğrenci–yetkinlik boşlukları (CSV olarak indirilebilir) | ✅ |
+| FR-12 | Öğrenci yetkinlik profili özeti | ✅ |
+| FR-13 | Giriş / çıkış / kayıt ve parola değiştirme | ✅ |
+| FR-14 | Rol bazlı yetkilendirme | ✅ |
+
+Gereksinim listesinin dışında eklenen özellikler:
+
+- **Rol bazlı ana sayfa:** öğrenciye en uygun stajlar, firma temsilcisine kendi stajlarının özeti gösterilir.
+- **Aday sıralama:** staj detay sayfasında, pozisyonun yetkinliklerine en çok uyan öğrenciler listelenir (danışman ve stajın sahibi firma görür).
+- **CV rehberi:** öğrencinin yetkinliklerini sektörde en çok talep edilen yetkinliklerle karşılaştırıp öneri sunar.
 
 ## 🔄 Nasıl çalışır?
 
@@ -140,17 +146,22 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 | Öğrenci profillerini ve yetkinliklerini görme | Sadece kendi | ✅ Tümü | ❌ |
 | Yetkinlik sözlüğünü yönetme | ❌ (görür) | ✅ | ❌ (görür) |
 | Sektör tanımlarını yönetme | ❌ | ✅ | ❌ |
+| Firma listesini ve firma detaylarını görme | ✅ (salt okunur) | ✅ | ✅ |
 | Kendi firma profilini ve stajlarını yönetme | ❌ | ❌ | ✅ Sadece kendi firması |
 | Stajları listeleme ve filtreleme | ✅ | ✅ | ✅ |
+| Staja uygun adayları görme | ❌ | ✅ | ✅ Sadece kendi stajları |
 | Yetkinlik karşılaştırması (FR-08) | ✅ Kendi | ✅ Seçilen öğrenci | ❌ |
-| Raporlar (FR-10, FR-11) | ❌ | ✅ | ❌ |
+| CV rehberi | ✅ | ❌ | ❌ |
+| Raporlar ve CSV indirme (FR-10, FR-11) | ❌ | ✅ | ❌ |
+| Kendi parolasını değiştirme | ✅ | ✅ | ✅ |
 
-*İlk öneridir; ekip toplantısında güncellenebilir.*
+Yetkiler sunucu tarafında her istek için hesabın rolüne göre denetlenir.
 
 ## 🛠️ Teknoloji
 
 - **Veri tabanı:** PostgreSQL 16 (ilişkisel)
 - **Uygulama / Web katmanı:** Node.js (ESM), Express, `pg`
+- **Güvenlik:** parolalar `scrypt` ile tuzlu özet olarak saklanır; oturum HMAC ile imzalı çerezde tutulur; tüm sorgular parametrelidir.
 
 ## 📁 Klasör yapısı
 
@@ -158,10 +169,21 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 .
 ├── README.md
 ├── package.json
-├── docs/            Analiz, tasarım belgeleri, kullanım akışı ve ekran görüntüleri (`docs/ekranlar/`)
-├── db/              SQL şema ve örnek veri betikleri (schema.sql, seed.sql)
-├── src/             Veri erişim katmanı (CRUD) ve temel web uygulaması (Express)
-└── tests/           Test belgeleri ve testler – eklenecek
+├── docs/                      Analiz ve tasarım belgeleri, ER diyagramı, ekran görüntüleri (docs/ekranlar/)
+├── db/
+│   ├── schema.sql             Tablolar, kısıtlar ve indeksler
+│   └── seed.sql               Sentetik örnek veri
+└── src/
+    ├── server.js              Uygulamayı başlatır
+    ├── app.js                 Express rotaları ve rol denetimleri
+    ├── auth.js                Giriş, kayıt, oturum ve parola işlemleri
+    ├── db.js                  PostgreSQL bağlantı havuzu
+    ├── repositories.js        Firma, staj ve yetkinlik veri erişim katmanı (CRUD)
+    ├── extra-repositories.js  Öğrenci, sektör, karşılaştırma, filtreleme ve rapor sorguları
+    ├── validate.js            Girdi doğrulama
+    ├── views.js, charts.js    HTML ekranları ve grafikler
+    ├── test-crud.js           Veri erişim katmanı testleri
+    └── public/                CSS ve görseller
 ```
 
 ## 📚 Belgeler
@@ -171,6 +193,8 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 | [`01-paydaslar-ve-senaryolar.md`](docs/01-paydaslar-ve-senaryolar.md) | Personalar ve kullanıcı hikâyeleri |
 | [`02-gereksinimler.md`](docs/02-gereksinimler.md) | FR/NFR listesi, kabul kriterleri, yetki matrisi |
 | [`03-veri-sozlugu.md`](docs/03-veri-sozlugu.md) | Varlıklar, alanlar, ilişkiler, seviye ölçeği |
+| [`sema-v1.md`](docs/sema-v1.md) | İlişkisel şema tasarımı (tablolar, anahtarlar, kısıtlar, indeksler) |
+| [`normalizasyon.md`](docs/normalizasyon.md) | Normalizasyon analizi |
 | [`er-diyagrami-v1.png`](docs/er-diyagrami-v1.png) | ER diyagramı (kaynak: [`.mmd`](docs/er-diyagrami-v1.mmd)) |
 | [`kullanim-akisi.md`](docs/kullanim-akisi.md) | Temel web ekranları, doğrulama akışı ve ekran görüntüleri |
 
@@ -182,15 +206,33 @@ Temel CRUD ekranları ve hata mesajlarına ait ekran görüntüleri [`docs/ekran
 
 ### Veri tabanı kurulumu
 
-Gereksinim: PostgreSQL 16 ve `psql` komutu.
+Gereksinim: PostgreSQL 16 ve `psql` komutu. Postgres şifresini her seferinde yazmamak için `PGPASSWORD` ortam değişkenine kaydedebilirsiniz.
 
-```bash
-createdb proje2
-psql -v ON_ERROR_STOP=1 -d proje2 -f db/schema.sql
-psql -v ON_ERROR_STOP=1 -d proje2 -f db/seed.sql
+Türkçe karakterlerin bozulmaması için veri tabanı **UTF8** olarak oluşturulmalı ve istemci kodlaması UTF8 olmalıdır.
+
+**Windows (PowerShell):**
+
+```powershell
+$env:PGCLIENTENCODING = 'UTF8'
+dropdb -U postgres --if-exists proje2
+createdb -U postgres -E UTF8 proje2
+psql -U postgres -d proje2 -v ON_ERROR_STOP=1 -f db/schema.sql
+psql -U postgres -d proje2 -v ON_ERROR_STOP=1 -f db/seed.sql
 ```
 
-`seed.sql` boş tablolar için yazılmıştır ve bir kez çalıştırılır. Baştan başlamak için `dropdb proje2` ile veri tabanını silip yukarıdaki adımları tekrarlayın.
+**macOS / Linux:**
+
+```bash
+export PGCLIENTENCODING=UTF8
+dropdb -U postgres --if-exists proje2
+createdb -U postgres -E UTF8 proje2
+psql -U postgres -d proje2 -v ON_ERROR_STOP=1 -f db/schema.sql
+psql -U postgres -d proje2 -v ON_ERROR_STOP=1 -f db/seed.sql
+```
+
+`seed.sql` boş tablolar için yazılmıştır. Yukarıdaki komutlar veri tabanını önce silip baştan kurar; `git pull` sonrası `schema.sql` veya `seed.sql` değiştiyse aynı adımları tekrarlayın.
+
+Kurulumdan sonra beklenen kayıt sayıları: 5 sektör, 6 firma, 8 staj, 8 öğrenci, 10 yetkinlik, 14 kullanıcı hesabı.
 
 ### Web uygulamasını çalıştırma
 
@@ -201,9 +243,37 @@ npm install
 npm start
 ```
 
-Uygulama varsayılan olarak `http://localhost:3000` adresinde çalışır. Gerekirse `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` ve `PORT` ortam değişkenleri ile bağlantı ayarları özelleştirilebilir. Veri erişim katmanı testleri için `npm run test:crud` komutu kullanılır.
+Uygulama varsayılan olarak `http://localhost:3000` adresinde çalışır. Durdurmak için terminalde `Ctrl+C`.
 
-Oturum imzası için `SESSION_SECRET` ortam değişkeni verilebilir; tanımlı değilse sunucu her açılışta rastgele bir gizli anahtar üretir. Danışman kaydında istenen doğrulama kodu `ADVISOR_INVITE_CODE` ortam değişkeniyle ayarlanır (yerel testler için varsayılan değer: `DANISMAN-2026`).
+### Test hesapları
+
+Örnek verideki tüm hesapların parolası `Demo1234!` şeklindedir. Giriş sayfasındaki **Doldur** düğmeleri bu bilgileri otomatik yazar.
+
+| Rol | E-posta |
+|---|---|
+| Öğrenci | `kerem.aydin@okul.example` (diğer öğrenciler: `ad.soyad@okul.example`) |
+| Danışman | `danisman@okul.example` |
+| Firma temsilcisi | `temsilci1@kurgu-yazilim.example` |
+
+Kayıt sayfasından danışman hesabı açmak için doğrulama kodu gerekir; yerel testler için varsayılan kod `DANISMAN-2026` şeklindedir (kayıt sayfasında gösterilmez).
+
+### Ortam değişkenleri
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | `localhost`, `5432`, `proje2`, `postgres`, boş | Veri tabanı bağlantısı (alternatif: `DATABASE_URL`) |
+| `PORT` | `3000` | Web sunucusu portu |
+| `SESSION_SECRET` | her açılışta rastgele | Oturum çerezini imzalayan anahtar; tanımlanmazsa sunucu yeniden başlayınca açık oturumlar düşer |
+| `DEMO_PASSWORD` | `Demo1234!` | Örnek hesaplara atanan parola |
+| `ADVISOR_INVITE_CODE` | `DANISMAN-2026` | Danışman kaydı için davet kodu |
+
+### Testler
+
+```bash
+npm run test:crud
+```
+
+Veri erişim katmanının CRUD işlemlerini ve kısıt hatalarını kurulu `proje2` veri tabanı üzerinde dener.
 
 ## 🤝 Çalışma düzeni
 
@@ -217,8 +287,8 @@ Oturum imzası için `SESSION_SECRET` ortam değişkeni verilebilir; tanımlı d
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Gereksinim analizi ve kavramsal veri modeli | ✅ Belgeler ve ER diyagramı hazır |
-| 2 | Mantıksal tasarım ve veri tabanı gerçekleştirme | ⏳ Devam ediyor (ilişkisel şema, `schema.sql` ve `seed.sql` hazır) |
-| 3 | Sorgulama, bütünlük ve bütünleştirme | ⬜ |
+| 2 | Mantıksal tasarım ve veri tabanı gerçekleştirme | ✅ İlişkisel şema, normalizasyon, `schema.sql` ve `seed.sql` hazır |
+| 3 | Sorgulama, bütünlük ve bütünleştirme | ✅ Veri erişim katmanı, rol bazlı web ekranları, karşılaştırma, filtreleme ve raporlar hazır |
 | 4 | Doğrulama, dokümantasyon ve nihai teslim | ⬜ |
 
 ## 👤 Ekip
