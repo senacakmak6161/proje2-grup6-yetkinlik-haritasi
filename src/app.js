@@ -748,7 +748,7 @@ export function createApp() {
     }
   });
 
-  app.get('/firmalar', requireRole('firma', 'danisman'), async (req, res, next) => {
+  app.get('/firmalar', requireRole('ogrenci', 'firma', 'danisman'), async (req, res, next) => {
     try {
       let items = await firmaRepo.list();
       if (req.user.rol === 'firma') {

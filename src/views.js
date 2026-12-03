@@ -116,6 +116,7 @@ function getNavGroupsForUser(user) {
         label: 'Keşfet',
         items: [
           { key: 'stajlar', href: '/stajlar', label: 'Staj İlanları' },
+          { key: 'firmalar', href: '/firmalar', label: 'Firmalar' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
           { key: 'karsilastirma', href: '/karsilastirma', label: 'Yetkinlik Karşılaştır' },
           { key: 'cv', href: '/cv-rehberi', label: 'CV Rehberi' },
@@ -600,11 +601,11 @@ export function renderHomePage({
       { label: 'Açık Staj İlanı', num: stajlar.filter((s) => s.durum === 'Açık').length, href: '/stajlar?durum=A%C3%A7%C4%B1k', link: 'İncele' },
       { label: 'Toplam İlan', num: counts.staj, href: '/stajlar', link: 'Filtrele' },
       { label: 'Yetkinlik Sözlüğü', num: counts.yetkinlik, href: '/yetkinlikler', link: 'Görüntüle' },
-      { label: 'Firma', num: counts.firma, href: '/stajlar', link: 'İlanlar' }
+      { label: 'Firma', num: counts.firma, href: '/firmalar', link: 'Görüntüle' }
     );
   } else {
     metrics.push(
-      { label: 'Firmanızın İlanları', num: firmaStajlar.length, href: '/stajlar', link: 'Yönet' },
+      { label: 'Firmanızın İlanları', num: firmaStajlar.length, href: `/stajlar?firma_id=${user.firma_id}`, link: 'Yönet' },
       { label: 'Toplam Staj İlanı', num: counts.staj, href: '/stajlar', link: 'Listele' },
       { label: 'Yetkinlik Sözlüğü', num: counts.yetkinlik, href: '/yetkinlikler', link: 'Görüntüle' },
       { label: 'Sektör', num: counts.sektor, href: '/firmalar', link: 'Firmam' }
@@ -1173,7 +1174,7 @@ export function renderFirmaList({ items, user, successMessage, errorMessage }) {
                         <button type="submit" class="link-btn">Sil</button>
                       </form>
                     </div>`
-                  : '<span class="text-muted">—</span>'
+                  : `<a href="/stajlar?firma_id=${escapeHtml(item.firma_id)}">İlanları gör</a>`
               }
             </td>
           </tr>
