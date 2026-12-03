@@ -1,7 +1,10 @@
 import app from './app.js';
+import { ensureDemoPasswordHashes } from './auth.js';
 import { pool } from './db.js';
 
 const PORT = Number(process.env.PORT || 3000);
+
+await ensureDemoPasswordHashes();
 
 const server = app.listen(PORT, () => {
   console.log(`Uygulama çalışıyor: http://localhost:${PORT}`);

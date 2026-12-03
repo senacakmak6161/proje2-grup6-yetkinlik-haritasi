@@ -1,14 +1,42 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pool } from './db.js';
+import {
+  attachSession,
+  authenticateUser,
+  createSession,
+  destroySession,
+  getDemoPasswordHint,
+  registerUser,
+  requireAuth,
+} from './auth.js';
 import { AppError, firmaRepo, stajRepo, yetkinlikRepo } from './repositories.js';
+import {
+  dashboardRepo,
+  karsilastirmaRepo,
+  ogrenciRepo,
+  raporRepo,
+  sektorRepo,
+  stajFilterRepo,
+  stajYetkinlikRepo,
+} from './extra-repositories.js';
 import { ValidationError } from './validate.js';
 import {
+  renderCvRehberiPage,
   renderErrorPage,
   renderFirmaForm,
   renderFirmaList,
   renderHomePage,
+  renderKarsilastirmaPage,
+  renderLoginPage,
+  renderRegisterPage,
+  renderOgrenciDetail,
+  renderOgrenciForm,
+  renderOgrenciList,
+  renderRaporlarPage,
+  renderSektorForm,
+  renderSektorList,
+  renderStajDetail,
   renderStajForm,
   renderStajList,
   renderYetkinlikForm,
@@ -18,18 +46,38 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-async function listSektorler() {
-  const { rows } = await pool.query(
-    'SELECT sektor_id, ad, aciklama FROM sektor ORDER BY sektor_id ASC'
-  );
-  return rows;
-}
-
 function parsePositiveInt(val) {
   if (val === undefined || val === null || val === '') return null;
   const num = Number(val);
   if (!Number.isInteger(num) || num <= 0) return null;
   return num;
+}
+
+function parseIntInRange(val, min, max) {
+  if (val === undefined || val === null || val === '') return null;
+  const num = Number(val);
+  if (!Number.isInteger(num) || num < min || num > max) return null;
+  return num;
+}
+
+function sendForbidden(res, user, detail = 'Bu işlem için yetkiniz yok.') {
+  return res.status(403).send(
+    renderErrorPage({
+      status: 403,
+      title: 'Yetkiniz Yok',
+      message: detail,
+      user,
+    })
+  );
+}
+
+function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user || !allowedRoles.includes(req.user.rol)) {
+      return sendForbidden(res, req.user);
+    }
+    return next();
+  };
 }
 
 function collectYetkinlikFieldErrors(body) {
@@ -38,22 +86,25 @@ function collectYetkinlikFieldErrors(body) {
   const kategori = typeof body.kategori === 'string' ? body.kategori.trim() : '';
   const aciklama = typeof body.aciklama === 'string' ? body.aciklama.trim() : '';
 
-  if (!ad) {
-    errors.ad = 'Yetkinlik adı zorunludur ve boş bırakılamaz.';
-  } else if (ad.length > 100) {
-    errors.ad = 'Yetkinlik adı en fazla 100 karakter olabilir.';
-  }
+  if (!ad) errors.ad = 'Yetkinlik adı zorunludur ve boş bırakılamaz.';
+  else if (ad.length > 100) errors.ad = 'Yetkinlik adı en fazla 100 karakter olabilir.';
 
-  if (!kategori) {
-    errors.kategori = 'Kategori zorunludur ve boş bırakılamaz.';
-  } else if (kategori.length > 100) {
-    errors.kategori = 'Kategori en fazla 100 karakter olabilir.';
-  }
+  if (!kategori) errors.kategori = 'Kategori zorunludur ve boş bırakılamaz.';
+  else if (kategori.length > 100) errors.kategori = 'Kategori en fazla 100 karakter olabilir.';
 
-  if (aciklama.length > 500) {
-    errors.aciklama = 'Açıklama en fazla 500 karakter olabilir.';
-  }
+  if (aciklama.length > 500) errors.aciklama = 'Açıklama en fazla 500 karakter olabilir.';
+  return errors;
+}
 
+function collectSektorFieldErrors(body) {
+  const errors = {};
+  const ad = typeof body.ad === 'string' ? body.ad.trim() : '';
+  const aciklama = typeof body.aciklama === 'string' ? body.aciklama.trim() : '';
+
+  if (!ad) errors.ad = 'Sektör adı zorunludur ve boş bırakılamaz.';
+  else if (ad.length > 100) errors.ad = 'Sektör adı en fazla 100 karakter olabilir.';
+
+  if (aciklama.length > 500) errors.aciklama = 'Açıklama en fazla 500 karakter olabilir.';
   return errors;
 }
 
@@ -64,24 +115,12 @@ function collectFirmaFieldErrors(body) {
   const sehir = typeof body.sehir === 'string' ? body.sehir.trim() : '';
   const webSitesi = typeof body.web_sitesi === 'string' ? body.web_sitesi.trim() : '';
 
-  if (!ad) {
-    errors.ad = 'Firma adı zorunludur ve boş bırakılamaz.';
-  } else if (ad.length > 150) {
-    errors.ad = 'Firma adı en fazla 150 karakter olabilir.';
-  }
+  if (!ad) errors.ad = 'Firma adı zorunludur ve boş bırakılamaz.';
+  else if (ad.length > 150) errors.ad = 'Firma adı en fazla 150 karakter olabilir.';
 
-  if (!sektorId) {
-    errors.sektor_id = 'Geçerli bir sektör seçilmelidir.';
-  }
-
-  if (sehir.length > 100) {
-    errors.sehir = 'Şehir en fazla 100 karakter olabilir.';
-  }
-
-  if (webSitesi.length > 255) {
-    errors.web_sitesi = 'Web sitesi en fazla 255 karakter olabilir.';
-  }
-
+  if (!sektorId) errors.sektor_id = 'Geçerli bir sektör seçilmelidir.';
+  if (sehir.length > 100) errors.sehir = 'Şehir en fazla 100 karakter olabilir.';
+  if (webSitesi.length > 255) errors.web_sitesi = 'Web sitesi en fazla 255 karakter olabilir.';
   return errors;
 }
 
@@ -92,24 +131,40 @@ function collectStajFieldErrors(body) {
   const durum = typeof body.durum === 'string' ? body.durum.trim() : '';
   const aciklama = typeof body.aciklama === 'string' ? body.aciklama.trim() : '';
 
-  if (!firmaId) {
-    errors.firma_id = 'Geçerli bir firma seçilmelidir.';
-  }
-
-  if (!baslik) {
-    errors.baslik = 'Staj başlığı zorunludur ve boş bırakılamaz.';
-  } else if (baslik.length > 150) {
-    errors.baslik = 'Staj başlığı en fazla 150 karakter olabilir.';
-  }
+  if (!firmaId) errors.firma_id = 'Geçerli bir firma seçilmelidir.';
+  if (!baslik) errors.baslik = 'Staj başlığı zorunludur ve boş bırakılamaz.';
+  else if (baslik.length > 150) errors.baslik = 'Staj başlığı en fazla 150 karakter olabilir.';
 
   if (durum !== 'Açık' && durum !== 'Kapalı') {
     errors.durum = "İlan durumu yalnızca 'Açık' veya 'Kapalı' olabilir.";
   }
+  if (aciklama.length > 1000) errors.aciklama = 'Açıklama en fazla 1000 karakter olabilir.';
+  return errors;
+}
 
-  if (aciklama.length > 1000) {
-    errors.aciklama = 'Açıklama en fazla 1000 karakter olabilir.';
+function collectOgrenciFieldErrors(body) {
+  const errors = {};
+  const ad = typeof body.ad === 'string' ? body.ad.trim() : '';
+  const soyad = typeof body.soyad === 'string' ? body.soyad.trim() : '';
+  const eposta = typeof body.eposta === 'string' ? body.eposta.trim() : '';
+  const bolum = typeof body.bolum === 'string' ? body.bolum.trim() : '';
+  const sinif = parseIntInRange(body.sinif, 1, 4);
+
+  if (!ad) errors.ad = 'Ad zorunludur ve boş bırakılamaz.';
+  else if (ad.length > 100) errors.ad = 'Ad en fazla 100 karakter olabilir.';
+
+  if (!soyad) errors.soyad = 'Soyad zorunludur ve boş bırakılamaz.';
+  else if (soyad.length > 100) errors.soyad = 'Soyad en fazla 100 karakter olabilir.';
+
+  if (!eposta) errors.eposta = 'E-posta zorunludur ve boş bırakılamaz.';
+  else if (!eposta.includes('@') || eposta.length > 255) {
+    errors.eposta = 'Geçerli bir e-posta adresi girin (en fazla 255 karakter).';
   }
 
+  if (!bolum) errors.bolum = 'Bölüm zorunludur ve boş bırakılamaz.';
+  else if (bolum.length > 150) errors.bolum = 'Bölüm en fazla 150 karakter olabilir.';
+
+  if (!sinif) errors.sinif = 'Sınıf 1 ile 4 arasında seçilmelidir.';
   return errors;
 }
 
@@ -126,24 +181,132 @@ function getHttpStatus(err) {
   return 500;
 }
 
+function safeRedirectTarget(raw) {
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/giris')) {
+    return raw;
+  }
+  return '/';
+}
+
 export function createApp() {
   const app = express();
 
   app.use(express.urlencoded({ extended: false }));
   app.use(express.static(path.join(__dirname, 'public')));
+  app.use(attachSession);
 
-  // Ana Sayfa
-  app.get('/', async (_req, res, next) => {
+  app.get('/giris', (req, res) => {
+    if (req.user) {
+      return res.redirect('/');
+    }
+    const { successMessage, errorMessage } = extractFlash(req);
+    const sonraki = safeRedirectTarget(req.query.sonraki);
+    return res.send(
+      renderLoginPage({
+        successMessage,
+        errorMessage,
+        demoPassword: getDemoPasswordHint(),
+        sonraki,
+      })
+    );
+  });
+
+  app.post('/giris', async (req, res, next) => {
     try {
-      const [yetkinlikler, firmalar, stajlar] = await Promise.all([
+      const eposta = typeof req.body.eposta === 'string' ? req.body.eposta.trim() : '';
+      const parola = typeof req.body.parola === 'string' ? req.body.parola : '';
+      const sonraki = safeRedirectTarget(req.body.sonraki);
+
+      const user = await authenticateUser(eposta, parola);
+      if (!user) {
+        return res.status(401).send(
+          renderLoginPage({
+            values: { eposta },
+            errorMessage: 'E-posta veya parola hatalı.',
+            demoPassword: getDemoPasswordHint(),
+            sonraki,
+          })
+        );
+      }
+
+      createSession(res, user);
+      return res.redirect(sonraki);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/cikis', (req, res) => {
+    destroySession(req, res);
+    const mesaj = encodeURIComponent('Oturumunuz güvenli biçimde kapatıldı.');
+    return res.redirect(`/giris?mesaj=${mesaj}`);
+  });
+
+  app.get('/kayit', async (req, res, next) => {
+    if (req.user) {
+      return res.redirect('/');
+    }
+    try {
+      const sektorler = await sektorRepo.list();
+      return res.send(renderRegisterPage({ sektorler }));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/kayit', async (req, res, next) => {
+    try {
+      const user = await registerUser(req.body);
+      createSession(res, user);
+      const mesaj = encodeURIComponent('Hesabınız oluşturuldu, hoş geldiniz.');
+      return res.redirect(`/?mesaj=${mesaj}`);
+    } catch (err) {
+      if (err.status === 400 || err.status === 409) {
+        const sektorler = await sektorRepo.list();
+        return res.status(err.status).send(
+          renderRegisterPage({
+            values: req.body,
+            errorMessage: err.message,
+            errorList: err.errors || [],
+            sektorler,
+          })
+        );
+      }
+      return next(err);
+    }
+  });
+
+  app.use(requireAuth);
+
+  app.get('/', async (req, res, next) => {
+    try {
+      const [ogrenciler, yetkinlikler, sektorler, firmalar, stajlar, topYetkinlikler] = await Promise.all([
+        dashboardRepo.listOgrenciFiltered(),
         yetkinlikRepo.list(),
+        sektorRepo.list(),
         firmaRepo.list(),
         stajRepo.list(),
+        raporRepo.enCokTalepEdilenYetkinlikler(),
       ]);
+
+      const [studentMatches, firmaStajlar] = await Promise.all([
+        req.user.rol === 'ogrenci' ? dashboardRepo.getStudentBestMatches(req.user.ogrenci_id) : Promise.resolve([]),
+        req.user.rol === 'firma' ? dashboardRepo.getFirmaStajSummary(req.user.firma_id) : Promise.resolve([]),
+      ]);
+
       res.send(
         renderHomePage({
+          user: req.user,
+          stajlar,
+          yetkinlikler,
+          topYetkinlikler,
+          ogrenciler,
+          studentMatches,
+          firmaStajlar,
           counts: {
+            ogrenci: ogrenciler.length,
             yetkinlik: yetkinlikler.length,
+            sektor: sektorler.length,
             firma: firmalar.length,
             staj: stajlar.length,
           },
@@ -154,22 +317,214 @@ export function createApp() {
     }
   });
 
-  // --- YETKİNLİKLER ---
-  app.get('/yetkinlikler', async (req, res, next) => {
+  app.get('/ogrenciler', requireRole('danisman'), async (req, res, next) => {
     try {
-      const items = await yetkinlikRepo.list();
+      const filters = {
+        q: typeof req.query.q === 'string' ? req.query.q.trim() : '',
+        sinif: typeof req.query.sinif === 'string' ? req.query.sinif.trim() : '',
+      };
+      const items = await dashboardRepo.listOgrenciFiltered(filters);
       const { successMessage, errorMessage } = extractFlash(req);
-      res.send(renderYetkinlikList({ items, successMessage, errorMessage }));
+      res.send(renderOgrenciList({ items, filters, user: req.user, successMessage, errorMessage }));
     } catch (err) {
       next(err);
     }
   });
 
-  app.get('/yetkinlikler/yeni', (_req, res) => {
-    res.send(renderYetkinlikForm({ mode: 'create' }));
+  app.get('/ogrenciler/:id', requireRole('ogrenci', 'danisman'), async (req, res, next) => {
+    try {
+      const targetId = parsePositiveInt(req.params.id);
+      if (!targetId) {
+        return res.status(400).send(
+          renderErrorPage({ status: 400, title: 'Geçersiz Kimlik', message: 'ogrenci_id pozitif tam sayı olmalıdır.', user: req.user })
+        );
+      }
+      if (req.user.rol === 'ogrenci' && Number(req.user.ogrenci_id) !== targetId) {
+        return sendForbidden(res, req.user, 'Başka bir öğrencinin profilini görüntüleme yetkiniz yok.');
+      }
+
+      const ogrenci = await ogrenciRepo.getById(targetId);
+      if (!ogrenci) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Öğrenci Bulunamadı', message: 'Öğrenci kaydı bulunamadı.', user: req.user })
+        );
+      }
+      const [yetkinlikler, tumYetkinlikler] = await Promise.all([
+        ogrenciRepo.listYetkinlikler(ogrenci.ogrenci_id),
+        yetkinlikRepo.list(),
+      ]);
+      const { successMessage, errorMessage } = extractFlash(req);
+      return res.send(
+        renderOgrenciDetail({
+          ogrenci,
+          yetkinlikler,
+          tumYetkinlikler,
+          user: req.user,
+          successMessage,
+          errorMessage,
+        })
+      );
+    } catch (err) {
+      return next(err);
+    }
   });
 
-  app.post('/yetkinlikler', async (req, res, next) => {
+  app.get('/ogrenciler/:id/duzenle', requireRole('ogrenci'), async (req, res, next) => {
+    try {
+      const targetId = parsePositiveInt(req.params.id);
+      if (!targetId || Number(req.user.ogrenci_id) !== targetId) {
+        return sendForbidden(res, req.user, 'Başka bir öğrencinin profilini düzenleme yetkiniz yok.');
+      }
+      const item = await ogrenciRepo.getById(targetId);
+      if (!item) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Öğrenci Bulunamadı', message: 'Öğrenci kaydı bulunamadı.', user: req.user })
+        );
+      }
+      return res.send(renderOgrenciForm({ mode: 'edit', id: item.ogrenci_id, values: item, user: req.user }));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/ogrenciler/:id/duzenle', requireRole('ogrenci'), async (req, res, next) => {
+    const targetId = parsePositiveInt(req.params.id);
+    if (!targetId || Number(req.user.ogrenci_id) !== targetId) {
+      return sendForbidden(res, req.user, 'Başka bir öğrencinin profilini düzenleme yetkiniz yok.');
+    }
+    const values = {
+      ad: req.body.ad || '',
+      soyad: req.body.soyad || '',
+      eposta: req.body.eposta || '',
+      bolum: req.body.bolum || '',
+      sinif: req.body.sinif || '',
+    };
+    const fieldErrors = collectOgrenciFieldErrors(req.body);
+    if (Object.keys(fieldErrors).length > 0) {
+      return res.status(400).send(
+        renderOgrenciForm({
+          mode: 'edit',
+          id: targetId,
+          values,
+          fieldErrors,
+          errorMessage: 'Öğrenci bilgileri eksik veya hatalı. Lütfen kontrol edin.',
+          user: req.user,
+        })
+      );
+    }
+
+    try {
+      const updated = await ogrenciRepo.update(targetId, { ...values, sinif: Number(values.sinif) });
+      req.user.displayName = `${updated.ad} ${updated.soyad}`;
+      const mesaj = encodeURIComponent(`Profil bilgileriniz güncellendi.`);
+      return res.redirect(`/ogrenciler/${updated.ogrenci_id}?mesaj=${mesaj}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        const extraErrors = {};
+        if (err.code === 'DUPLICATE_RECORD') {
+          extraErrors.eposta = 'Bu e-posta adresi başka bir öğrenciye ait.';
+        }
+        return res.status(getHttpStatus(err)).send(
+          renderOgrenciForm({
+            mode: 'edit',
+            id: targetId,
+            values,
+            fieldErrors: extraErrors,
+            errorMessage: err.message,
+            user: req.user,
+          })
+        );
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/ogrenciler/:id/yetkinlikler', requireRole('ogrenci'), async (req, res, next) => {
+    const targetId = parsePositiveInt(req.params.id);
+    if (!targetId || Number(req.user.ogrenci_id) !== targetId) {
+      return sendForbidden(res, req.user, 'Başka bir öğrencinin yetkinliklerini değiştirme yetkiniz yok.');
+    }
+    try {
+      const yetkinlikId = parsePositiveInt(req.body.yetkinlik_id);
+      const seviye = parseIntInRange(req.body.seviye, 1, 5);
+      if (!yetkinlikId) {
+        return res.redirect(`/ogrenciler/${targetId}?hata=${encodeURIComponent('Lütfen geçerli bir yetkinlik seçin.')}`);
+      }
+      if (!seviye) {
+        return res.redirect(`/ogrenciler/${targetId}?hata=${encodeURIComponent('Yetkinlik seviyesi 1 ile 5 arasında olmalıdır.')}`);
+      }
+      await ogrenciRepo.addYetkinlik(targetId, yetkinlikId, seviye);
+      return res.redirect(`/ogrenciler/${targetId}?mesaj=${encodeURIComponent('Yetkinlik profilinize eklendi.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        const hata =
+          err.code === 'DUPLICATE_RECORD'
+            ? 'Bu yetkinlik zaten profilinizde kayıtlı. Seviyesini tablodan güncelleyebilirsiniz.'
+            : err.message;
+        return res.redirect(`/ogrenciler/${targetId}?hata=${encodeURIComponent(hata)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/ogrenciler/:id/yetkinlikler/:yetkinlikId/guncelle', requireRole('ogrenci'), async (req, res, next) => {
+    const targetId = parsePositiveInt(req.params.id);
+    if (!targetId || Number(req.user.ogrenci_id) !== targetId) {
+      return sendForbidden(res, req.user, 'Başka bir öğrencinin yetkinliklerini değiştirme yetkiniz yok.');
+    }
+    try {
+      const seviye = parseIntInRange(req.body.seviye, 1, 5);
+      if (!seviye) {
+        return res.redirect(`/ogrenciler/${targetId}?hata=${encodeURIComponent('Yetkinlik seviyesi 1 ile 5 arasında olmalıdır.')}`);
+      }
+      await ogrenciRepo.updateYetkinlik(targetId, req.params.yetkinlikId, seviye);
+      return res.redirect(`/ogrenciler/${targetId}?mesaj=${encodeURIComponent('Yetkinlik seviyesi güncellendi.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`/ogrenciler/${targetId}?hata=${encodeURIComponent(err.message)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/ogrenciler/:id/yetkinlikler/:yetkinlikId/sil', requireRole('ogrenci'), async (req, res, next) => {
+    const targetId = parsePositiveInt(req.params.id);
+    if (!targetId || Number(req.user.ogrenci_id) !== targetId) {
+      return sendForbidden(res, req.user, 'Başka bir öğrencinin yetkinliklerini silme yetkiniz yok.');
+    }
+    try {
+      await ogrenciRepo.removeYetkinlik(targetId, req.params.yetkinlikId);
+      return res.redirect(`/ogrenciler/${targetId}?mesaj=${encodeURIComponent('Yetkinlik profilinizden kaldırıldı.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`/ogrenciler/${targetId}?hata=${encodeURIComponent(err.message)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.get('/yetkinlikler', async (req, res, next) => {
+    try {
+      const filters = {
+        q: typeof req.query.q === 'string' ? req.query.q.trim() : '',
+        kategori: typeof req.query.kategori === 'string' ? req.query.kategori.trim() : '',
+      };
+      const [items, kategoriler] = await Promise.all([
+        dashboardRepo.listYetkinlikWithUsage(filters),
+        dashboardRepo.listYetkinlikKategorileri(),
+      ]);
+      const { successMessage, errorMessage } = extractFlash(req);
+      res.send(renderYetkinlikList({ items, kategoriler, filters, user: req.user, successMessage, errorMessage }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/yetkinlikler/yeni', requireRole('danisman'), (req, res) => {
+    res.send(renderYetkinlikForm({ mode: 'create', user: req.user }));
+  });
+
+  app.post('/yetkinlikler', requireRole('danisman'), async (req, res, next) => {
     const values = {
       ad: req.body.ad || '',
       kategori: req.body.kategori || '',
@@ -183,14 +538,14 @@ export function createApp() {
           values,
           fieldErrors,
           errorMessage: 'Formdaki zorunlu veya hatalı alanları düzeltip tekrar deneyin.',
+          user: req.user,
         })
       );
     }
 
     try {
       const created = await yetkinlikRepo.create(values);
-      const mesaj = encodeURIComponent(`"${created.ad}" yetkinliği başarıyla eklendi.`);
-      return res.redirect(`/yetkinlikler?mesaj=${mesaj}`);
+      return res.redirect(`/yetkinlikler?mesaj=${encodeURIComponent(`"${created.ad}" yetkinliği başarıyla eklendi.`)}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
         const extraErrors = {};
@@ -198,52 +553,33 @@ export function createApp() {
           extraErrors.ad = 'Bu isimde bir yetkinlik zaten kayıtlı. Farklı bir yetkinlik adı girin.';
         }
         return res.status(getHttpStatus(err)).send(
-          renderYetkinlikForm({
-            mode: 'create',
-            values,
-            fieldErrors: extraErrors,
-            errorMessage: err.message,
-          })
+          renderYetkinlikForm({ mode: 'create', values, fieldErrors: extraErrors, errorMessage: err.message, user: req.user })
         );
       }
       return next(err);
     }
   });
 
-  app.get('/yetkinlikler/:id/duzenle', async (req, res, next) => {
+  app.get('/yetkinlikler/:id/duzenle', requireRole('danisman'), async (req, res, next) => {
     try {
       const item = await yetkinlikRepo.getById(req.params.id);
       if (!item) {
         return res.status(404).send(
-          renderErrorPage({
-            status: 404,
-            title: 'Yetkinlik Bulunamadı',
-            message: 'Düzenlemek istediğiniz yetkinlik kaydı bulunamadı.',
-          })
+          renderErrorPage({ status: 404, title: 'Yetkinlik Bulunamadı', message: 'Yetkinlik kaydı bulunamadı.', user: req.user })
         );
       }
-      return res.send(
-        renderYetkinlikForm({
-          mode: 'edit',
-          id: item.yetkinlik_id,
-          values: item,
-        })
-      );
+      return res.send(renderYetkinlikForm({ mode: 'edit', id: item.yetkinlik_id, values: item, user: req.user }));
     } catch (err) {
       if (err instanceof ValidationError) {
         return res.status(400).send(
-          renderErrorPage({
-            status: 400,
-            title: 'Geçersiz Kimlik',
-            message: err.message,
-          })
+          renderErrorPage({ status: 400, title: 'Geçersiz Kimlik', message: err.message, user: req.user })
         );
       }
       return next(err);
     }
   });
 
-  app.post('/yetkinlikler/:id/duzenle', async (req, res, next) => {
+  app.post('/yetkinlikler/:id/duzenle', requireRole('danisman'), async (req, res, next) => {
     const values = {
       ad: req.body.ad || '',
       kategori: req.body.kategori || '',
@@ -258,173 +594,196 @@ export function createApp() {
           values,
           fieldErrors,
           errorMessage: 'Formdaki zorunlu veya hatalı alanları düzeltip tekrar deneyin.',
+          user: req.user,
         })
       );
     }
 
     try {
       const updated = await yetkinlikRepo.update(req.params.id, values);
-      const mesaj = encodeURIComponent(`"${updated.ad}" yetkinliği güncellendi.`);
-      return res.redirect(`/yetkinlikler?mesaj=${mesaj}`);
+      return res.redirect(`/yetkinlikler?mesaj=${encodeURIComponent(`"${updated.ad}" yetkinliği güncellendi.`)}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
         if (err.code === 'NOT_FOUND') {
           return res.status(404).send(
-            renderErrorPage({
-              status: 404,
-              title: 'Yetkinlik Bulunamadı',
-              message: err.message,
-            })
+            renderErrorPage({ status: 404, title: 'Yetkinlik Bulunamadı', message: err.message, user: req.user })
           );
         }
         const extraErrors = {};
-        if (err.code === 'DUPLICATE_RECORD') {
-          extraErrors.ad = 'Bu isimde başka bir yetkinlik zaten kayıtlı.';
-        }
+        if (err.code === 'DUPLICATE_RECORD') extraErrors.ad = 'Bu isimde başka bir yetkinlik zaten kayıtlı.';
         return res.status(getHttpStatus(err)).send(
-          renderYetkinlikForm({
-            mode: 'edit',
-            id: req.params.id,
-            values,
-            fieldErrors: extraErrors,
-            errorMessage: err.message,
-          })
+          renderYetkinlikForm({ mode: 'edit', id: req.params.id, values, fieldErrors: extraErrors, errorMessage: err.message, user: req.user })
         );
       }
       return next(err);
     }
   });
 
-  app.post('/yetkinlikler/:id/sil', async (req, res, next) => {
+  app.post('/yetkinlikler/:id/sil', requireRole('danisman'), async (req, res, next) => {
     try {
       await yetkinlikRepo.remove(req.params.id);
-      const mesaj = encodeURIComponent('Yetkinlik kaydı başarıyla silindi.');
-      return res.redirect(`/yetkinlikler?mesaj=${mesaj}`);
+      return res.redirect(`/yetkinlikler?mesaj=${encodeURIComponent('Yetkinlik kaydı başarıyla silindi.')}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
-        const hata = encodeURIComponent(
+        const hata =
           err.code === 'FOREIGN_KEY_CONFLICT'
             ? 'Bu yetkinlik bir öğrenci veya staj ilanı tarafından kullanıldığı için silinemez.'
-            : err.message
-        );
-        return res.redirect(`/yetkinlikler?hata=${hata}`);
+            : err.message;
+        return res.redirect(`/yetkinlikler?hata=${encodeURIComponent(hata)}`);
       }
       return next(err);
     }
   });
 
-  // --- FİRMALAR ---
-  app.get('/firmalar', async (req, res, next) => {
+  app.get('/sektorler', requireRole('danisman'), async (req, res, next) => {
     try {
-      const items = await firmaRepo.list();
+      const items = await sektorRepo.list();
       const { successMessage, errorMessage } = extractFlash(req);
-      res.send(renderFirmaList({ items, successMessage, errorMessage }));
+      res.send(renderSektorList({ items, user: req.user, successMessage, errorMessage }));
     } catch (err) {
       next(err);
     }
   });
 
-  app.get('/firmalar/yeni', async (_req, res, next) => {
-    try {
-      const sektorler = await listSektorler();
-      res.send(renderFirmaForm({ mode: 'create', sektorler }));
-    } catch (err) {
-      next(err);
-    }
+  app.get('/sektorler/yeni', requireRole('danisman'), (req, res) => {
+    res.send(renderSektorForm({ mode: 'create', user: req.user }));
   });
 
-  app.post('/firmalar', async (req, res, next) => {
-    const values = {
-      ad: req.body.ad || '',
-      sektor_id: req.body.sektor_id || '',
-      sehir: req.body.sehir || '',
-      web_sitesi: req.body.web_sitesi || '',
-    };
-    const fieldErrors = collectFirmaFieldErrors(req.body);
-
-    try {
-      const sektorler = await listSektorler();
-      if (Object.keys(fieldErrors).length > 0) {
-        return res.status(400).send(
-          renderFirmaForm({
-            mode: 'create',
-            values,
-            sektorler,
-            fieldErrors,
-            errorMessage: 'Firma bilgileri eksik veya hatalı. Lütfen kontrol edin.',
-          })
-        );
-      }
-
-      const created = await firmaRepo.create({
-        ad: values.ad,
-        sektor_id: Number(values.sektor_id),
-        sehir: values.sehir,
-        web_sitesi: values.web_sitesi,
-      });
-      const mesaj = encodeURIComponent(`"${created.ad}" firması başarıyla eklendi.`);
-      return res.redirect(`/firmalar?mesaj=${mesaj}`);
-    } catch (err) {
-      if (err instanceof ValidationError || err instanceof AppError) {
-        const sektorler = await listSektorler();
-        const extraErrors = {};
-        if (err.code === 'DUPLICATE_RECORD') {
-          extraErrors.ad = 'Bu isimde bir firma zaten kayıtlı.';
-        } else if (err.code === 'FOREIGN_KEY_CONFLICT') {
-          extraErrors.sektor_id = 'Seçilen sektör veri tabanında bulunamadı.';
-        }
-        return res.status(getHttpStatus(err)).send(
-          renderFirmaForm({
-            mode: 'create',
-            values,
-            sektorler,
-            fieldErrors: extraErrors,
-            errorMessage: err.message,
-          })
-        );
-      }
-      return next(err);
-    }
-  });
-
-  app.get('/firmalar/:id/duzenle', async (req, res, next) => {
-    try {
-      const [item, sektorler] = await Promise.all([
-        firmaRepo.getById(req.params.id),
-        listSektorler(),
-      ]);
-      if (!item) {
-        return res.status(404).send(
-          renderErrorPage({
-            status: 404,
-            title: 'Firma Bulunamadı',
-            message: 'Düzenlemek istediğiniz firma kaydı bulunamadı.',
-          })
-        );
-      }
-      return res.send(
-        renderFirmaForm({
-          mode: 'edit',
-          id: item.firma_id,
-          values: item,
-          sektorler,
+  app.post('/sektorler', requireRole('danisman'), async (req, res, next) => {
+    const values = { ad: req.body.ad || '', aciklama: req.body.aciklama || '' };
+    const fieldErrors = collectSektorFieldErrors(req.body);
+    if (Object.keys(fieldErrors).length > 0) {
+      return res.status(400).send(
+        renderSektorForm({
+          mode: 'create',
+          values,
+          fieldErrors,
+          errorMessage: 'Sektör bilgileri eksik veya hatalı. Lütfen kontrol edin.',
+          user: req.user,
         })
       );
+    }
+    try {
+      const created = await sektorRepo.create(values);
+      return res.redirect(`/sektorler?mesaj=${encodeURIComponent(`"${created.ad}" sektörü başarıyla eklendi.`)}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        const extraErrors = {};
+        if (err.code === 'DUPLICATE_RECORD') extraErrors.ad = 'Bu isimde bir sektör zaten kayıtlı.';
+        return res.status(getHttpStatus(err)).send(
+          renderSektorForm({ mode: 'create', values, fieldErrors: extraErrors, errorMessage: err.message, user: req.user })
+        );
+      }
+      return next(err);
+    }
+  });
+
+  app.get('/sektorler/:id/duzenle', requireRole('danisman'), async (req, res, next) => {
+    try {
+      const item = await sektorRepo.getById(req.params.id);
+      if (!item) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Sektör Bulunamadı', message: 'Sektör kaydı bulunamadı.', user: req.user })
+        );
+      }
+      return res.send(renderSektorForm({ mode: 'edit', id: item.sektor_id, values: item, user: req.user }));
     } catch (err) {
       if (err instanceof ValidationError) {
         return res.status(400).send(
-          renderErrorPage({
-            status: 400,
-            title: 'Geçersiz Kimlik',
-            message: err.message,
-          })
+          renderErrorPage({ status: 400, title: 'Geçersiz Kimlik', message: err.message, user: req.user })
         );
       }
       return next(err);
     }
   });
 
-  app.post('/firmalar/:id/duzenle', async (req, res, next) => {
+  app.post('/sektorler/:id/duzenle', requireRole('danisman'), async (req, res, next) => {
+    const values = { ad: req.body.ad || '', aciklama: req.body.aciklama || '' };
+    const fieldErrors = collectSektorFieldErrors(req.body);
+    if (Object.keys(fieldErrors).length > 0) {
+      return res.status(400).send(
+        renderSektorForm({
+          mode: 'edit',
+          id: req.params.id,
+          values,
+          fieldErrors,
+          errorMessage: 'Sektör bilgileri eksik veya hatalı. Lütfen kontrol edin.',
+          user: req.user,
+        })
+      );
+    }
+    try {
+      const updated = await sektorRepo.update(req.params.id, values);
+      return res.redirect(`/sektorler?mesaj=${encodeURIComponent(`"${updated.ad}" sektörü güncellendi.`)}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        if (err.code === 'NOT_FOUND') {
+          return res.status(404).send(
+            renderErrorPage({ status: 404, title: 'Sektör Bulunamadı', message: err.message, user: req.user })
+          );
+        }
+        const extraErrors = {};
+        if (err.code === 'DUPLICATE_RECORD') extraErrors.ad = 'Bu isimde başka bir sektör zaten kayıtlı.';
+        return res.status(getHttpStatus(err)).send(
+          renderSektorForm({ mode: 'edit', id: req.params.id, values, fieldErrors: extraErrors, errorMessage: err.message, user: req.user })
+        );
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/sektorler/:id/sil', requireRole('danisman'), async (req, res, next) => {
+    try {
+      await sektorRepo.remove(req.params.id);
+      return res.redirect(`/sektorler?mesaj=${encodeURIComponent('Sektör kaydı başarıyla silindi.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        const hata =
+          err.code === 'FOREIGN_KEY_CONFLICT'
+            ? 'Bu sektöre bağlı firmalar bulunduğu için sektör silinemez.'
+            : err.message;
+        return res.redirect(`/sektorler?hata=${encodeURIComponent(hata)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.get('/firmalar', requireRole('firma', 'danisman'), async (req, res, next) => {
+    try {
+      let items = await firmaRepo.list();
+      if (req.user.rol === 'firma') {
+        items = items.filter((f) => Number(f.firma_id) === Number(req.user.firma_id));
+      }
+      const { successMessage, errorMessage } = extractFlash(req);
+      res.send(renderFirmaList({ items, user: req.user, successMessage, errorMessage }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/firmalar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
+    try {
+      const targetId = parsePositiveInt(req.params.id);
+      if (!targetId || Number(req.user.firma_id) !== targetId) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın profilini düzenleme yetkiniz yok.');
+      }
+      const [item, sektorler] = await Promise.all([firmaRepo.getById(targetId), sektorRepo.list()]);
+      if (!item) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Firma Bulunamadı', message: 'Firma kaydı bulunamadı.', user: req.user })
+        );
+      }
+      return res.send(renderFirmaForm({ mode: 'edit', id: item.firma_id, values: item, sektorler, user: req.user }));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/firmalar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
+    const targetId = parsePositiveInt(req.params.id);
+    if (!targetId || Number(req.user.firma_id) !== targetId) {
+      return sendForbidden(res, req.user, 'Başka bir firmanın profilini düzenleme yetkiniz yok.');
+    }
     const values = {
       ad: req.body.ad || '',
       sektor_id: req.body.sektor_id || '',
@@ -432,146 +791,150 @@ export function createApp() {
       web_sitesi: req.body.web_sitesi || '',
     };
     const fieldErrors = collectFirmaFieldErrors(req.body);
-
     try {
-      const sektorler = await listSektorler();
+      const sektorler = await sektorRepo.list();
       if (Object.keys(fieldErrors).length > 0) {
         return res.status(400).send(
           renderFirmaForm({
             mode: 'edit',
-            id: req.params.id,
+            id: targetId,
             values,
             sektorler,
             fieldErrors,
             errorMessage: 'Firma bilgileri eksik veya hatalı. Lütfen kontrol edin.',
+            user: req.user,
           })
         );
       }
-
-      const updated = await firmaRepo.update(req.params.id, {
+      const updated = await firmaRepo.update(targetId, {
         ad: values.ad,
         sektor_id: Number(values.sektor_id),
         sehir: values.sehir,
         web_sitesi: values.web_sitesi,
       });
-      const mesaj = encodeURIComponent(`"${updated.ad}" firması güncellendi.`);
-      return res.redirect(`/firmalar?mesaj=${mesaj}`);
+      req.user.displayName = updated.ad;
+      return res.redirect(`/firmalar?mesaj=${encodeURIComponent(`"${updated.ad}" firması güncellendi.`)}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
-        if (err.code === 'NOT_FOUND') {
-          return res.status(404).send(
-            renderErrorPage({
-              status: 404,
-              title: 'Firma Bulunamadı',
-              message: err.message,
-            })
-          );
-        }
-        const sektorler = await listSektorler();
+        const sektorler = await sektorRepo.list();
         const extraErrors = {};
-        if (err.code === 'DUPLICATE_RECORD') {
-          extraErrors.ad = 'Bu isimde başka bir firma zaten kayıtlı.';
-        } else if (err.code === 'FOREIGN_KEY_CONFLICT') {
-          extraErrors.sektor_id = 'Seçilen sektör veri tabanında bulunamadı.';
-        }
+        if (err.code === 'DUPLICATE_RECORD') extraErrors.ad = 'Bu isimde başka bir firma zaten kayıtlı.';
         return res.status(getHttpStatus(err)).send(
-          renderFirmaForm({
-            mode: 'edit',
-            id: req.params.id,
-            values,
-            sektorler,
-            fieldErrors: extraErrors,
-            errorMessage: err.message,
-          })
+          renderFirmaForm({ mode: 'edit', id: targetId, values, sektorler, fieldErrors: extraErrors, errorMessage: err.message, user: req.user })
         );
       }
       return next(err);
     }
   });
 
-  app.post('/firmalar/:id/sil', async (req, res, next) => {
+  app.post('/firmalar/:id/sil', requireRole('firma'), async (req, res, next) => {
+    const targetId = parsePositiveInt(req.params.id);
+    if (!targetId || Number(req.user.firma_id) !== targetId) {
+      return sendForbidden(res, req.user, 'Başka bir firmayı silme yetkiniz yok.');
+    }
     try {
-      await firmaRepo.remove(req.params.id);
-      const mesaj = encodeURIComponent('Firma kaydı başarıyla silindi.');
-      return res.redirect(`/firmalar?mesaj=${mesaj}`);
+      await firmaRepo.remove(targetId);
+      return res.redirect(`/firmalar?mesaj=${encodeURIComponent('Firma kaydı silindi.')}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
-        const hata = encodeURIComponent(
+        const hata =
           err.code === 'FOREIGN_KEY_CONFLICT'
             ? 'Bu firmaya bağlı staj ilanları veya temsilci hesapları bulunduğu için firma silinemez.'
-            : err.message
-        );
-        return res.redirect(`/firmalar?hata=${hata}`);
+            : err.message;
+        return res.redirect(`/firmalar?hata=${encodeURIComponent(hata)}`);
       }
       return next(err);
     }
   });
 
-  // --- STAJLAR ---
   app.get('/stajlar', async (req, res, next) => {
     try {
-      const items = await stajRepo.list();
+      const filters = {
+        yetkinlik_id: typeof req.query.yetkinlik_id === 'string' ? req.query.yetkinlik_id.trim() : '',
+        sektor_id: typeof req.query.sektor_id === 'string' ? req.query.sektor_id.trim() : '',
+        firma_id: typeof req.query.firma_id === 'string' ? req.query.firma_id.trim() : '',
+        min_seviye: typeof req.query.min_seviye === 'string' ? req.query.min_seviye.trim() : '',
+        durum: typeof req.query.durum === 'string' ? req.query.durum.trim() : '',
+      };
+
+      const [items, yetkinlikler, sektorler, firmalar] = await Promise.all([
+        stajFilterRepo.listFiltered(filters),
+        yetkinlikRepo.list(),
+        sektorRepo.list(),
+        firmaRepo.list(),
+      ]);
       const { successMessage, errorMessage } = extractFlash(req);
-      res.send(renderStajList({ items, successMessage, errorMessage }));
+      res.send(
+        renderStajList({
+          items,
+          yetkinlikler,
+          sektorler,
+          firmalar,
+          filters,
+          user: req.user,
+          successMessage,
+          errorMessage,
+        })
+      );
     } catch (err) {
       next(err);
     }
   });
 
-  app.get('/stajlar/yeni', async (_req, res, next) => {
+  app.get('/stajlar/yeni', requireRole('firma'), async (req, res, next) => {
     try {
-      const firmalar = await firmaRepo.list();
-      res.send(renderStajForm({ mode: 'create', firmalar }));
+      const ownFirma = await firmaRepo.getById(req.user.firma_id);
+      res.send(renderStajForm({ mode: 'create', firmalar: ownFirma ? [ownFirma] : [], user: req.user }));
     } catch (err) {
       next(err);
     }
   });
 
-  app.post('/stajlar', async (req, res, next) => {
+  app.post('/stajlar', requireRole('firma'), async (req, res, next) => {
+    const requestedFirmaId = parsePositiveInt(req.body.firma_id);
+    if (requestedFirmaId && requestedFirmaId !== Number(req.user.firma_id)) {
+      return sendForbidden(res, req.user, 'Başka bir firma adına staj ilanı açma yetkiniz yok.');
+    }
     const values = {
-      firma_id: req.body.firma_id || '',
+      firma_id: String(req.user.firma_id),
       baslik: req.body.baslik || '',
       durum: req.body.durum || '',
       aciklama: req.body.aciklama || '',
     };
-    const fieldErrors = collectStajFieldErrors(req.body);
+    const fieldErrors = collectStajFieldErrors(values);
 
     try {
-      const firmalar = await firmaRepo.list();
+      const ownFirma = await firmaRepo.getById(req.user.firma_id);
       if (Object.keys(fieldErrors).length > 0) {
         return res.status(400).send(
           renderStajForm({
             mode: 'create',
             values,
-            firmalar,
+            firmalar: ownFirma ? [ownFirma] : [],
             fieldErrors,
             errorMessage: 'Staj ilanı bilgileri eksik veya hatalı. Lütfen kontrol edin.',
+            user: req.user,
           })
         );
       }
 
       const created = await stajRepo.create({
-        firma_id: Number(values.firma_id),
+        firma_id: Number(req.user.firma_id),
         baslik: values.baslik,
         durum: values.durum,
         aciklama: values.aciklama,
       });
-      const mesaj = encodeURIComponent(`"${created.baslik}" staj pozisyonu oluşturuldu.`);
-      return res.redirect(`/stajlar?mesaj=${mesaj}`);
+      return res.redirect(`/stajlar/${created.staj_id}?mesaj=${encodeURIComponent(`"${created.baslik}" staj pozisyonu oluşturuldu.`)}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
-        const firmalar = await firmaRepo.list();
-        const extraErrors = {};
-        if (err.code === 'FOREIGN_KEY_CONFLICT') {
-          extraErrors.firma_id = 'Seçilen firma veri tabanında bulunamadı.';
-        }
+        const ownFirma = await firmaRepo.getById(req.user.firma_id);
         return res.status(getHttpStatus(err)).send(
           renderStajForm({
             mode: 'create',
             values,
-            firmalar,
-            fieldErrors: extraErrors,
+            firmalar: ownFirma ? [ownFirma] : [],
             errorMessage: err.message,
+            user: req.user,
           })
         );
       }
@@ -579,139 +942,314 @@ export function createApp() {
     }
   });
 
-  app.get('/stajlar/:id/duzenle', async (req, res, next) => {
+  app.get('/stajlar/:id', async (req, res, next) => {
     try {
-      const [item, firmalar] = await Promise.all([
-        stajRepo.getById(req.params.id),
-        firmaRepo.list(),
-      ]);
-      if (!item) {
+      const staj = await stajYetkinlikRepo.getStajDetail(req.params.id);
+      if (!staj) {
         return res.status(404).send(
-          renderErrorPage({
-            status: 404,
-            title: 'Staj Pozisyonu Bulunamadı',
-            message: 'Düzenlemek istediğiniz staj pozisyonu bulunamadı.',
-          })
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
         );
       }
+      const [yetkinlikler, tumYetkinlikler] = await Promise.all([
+        stajYetkinlikRepo.listByStaj(staj.staj_id),
+        yetkinlikRepo.list(),
+      ]);
+      const { successMessage, errorMessage } = extractFlash(req);
       return res.send(
-        renderStajForm({
-          mode: 'edit',
-          id: item.staj_id,
-          values: item,
-          firmalar,
+        renderStajDetail({
+          staj,
+          yetkinlikler,
+          tumYetkinlikler,
+          user: req.user,
+          successMessage,
+          errorMessage,
         })
       );
     } catch (err) {
       if (err instanceof ValidationError) {
         return res.status(400).send(
-          renderErrorPage({
-            status: 400,
-            title: 'Geçersiz Kimlik',
-            message: err.message,
-          })
+          renderErrorPage({ status: 400, title: 'Geçersiz Kimlik', message: err.message, user: req.user })
         );
       }
       return next(err);
     }
   });
 
-  app.post('/stajlar/:id/duzenle', async (req, res, next) => {
-    const values = {
-      firma_id: req.body.firma_id || '',
-      baslik: req.body.baslik || '',
-      durum: req.body.durum || '',
-      aciklama: req.body.aciklama || '',
-    };
-    const fieldErrors = collectStajFieldErrors(req.body);
-
+  app.get('/stajlar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
     try {
-      const firmalar = await firmaRepo.list();
+      const item = await stajRepo.getById(req.params.id);
+      if (!item) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+        );
+      }
+      if (Number(item.firma_id) !== Number(req.user.firma_id)) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın staj ilanını düzenleme yetkiniz yok.');
+      }
+      const ownFirma = await firmaRepo.getById(req.user.firma_id);
+      return res.send(
+        renderStajForm({
+          mode: 'edit',
+          id: item.staj_id,
+          values: item,
+          firmalar: ownFirma ? [ownFirma] : [],
+          user: req.user,
+        })
+      );
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
+    try {
+      const existing = await stajRepo.getById(req.params.id);
+      if (!existing) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+        );
+      }
+      if (Number(existing.firma_id) !== Number(req.user.firma_id)) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın staj ilanını düzenleme yetkiniz yok.');
+      }
+
+      const values = {
+        firma_id: String(req.user.firma_id),
+        baslik: req.body.baslik || '',
+        durum: req.body.durum || '',
+        aciklama: req.body.aciklama || '',
+      };
+      const fieldErrors = collectStajFieldErrors(values);
+      const ownFirma = await firmaRepo.getById(req.user.firma_id);
       if (Object.keys(fieldErrors).length > 0) {
         return res.status(400).send(
           renderStajForm({
             mode: 'edit',
-            id: req.params.id,
+            id: existing.staj_id,
             values,
-            firmalar,
+            firmalar: ownFirma ? [ownFirma] : [],
             fieldErrors,
             errorMessage: 'Staj ilanı bilgileri eksik veya hatalı. Lütfen kontrol edin.',
+            user: req.user,
           })
         );
       }
 
-      const updated = await stajRepo.update(req.params.id, {
-        firma_id: Number(values.firma_id),
+      const updated = await stajRepo.update(existing.staj_id, {
+        firma_id: Number(req.user.firma_id),
         baslik: values.baslik,
         durum: values.durum,
         aciklama: values.aciklama,
       });
-      const mesaj = encodeURIComponent(`"${updated.baslik}" staj pozisyonu güncellendi.`);
-      return res.redirect(`/stajlar?mesaj=${mesaj}`);
+      return res.redirect(`/stajlar?mesaj=${encodeURIComponent(`"${updated.baslik}" staj pozisyonu güncellendi.`)}`);
     } catch (err) {
-      if (err instanceof ValidationError || err instanceof AppError) {
-        if (err.code === 'NOT_FOUND') {
-          return res.status(404).send(
-            renderErrorPage({
-              status: 404,
-              title: 'Staj Pozisyonu Bulunamadı',
-              message: err.message,
-            })
-          );
-        }
-        const firmalar = await firmaRepo.list();
-        const extraErrors = {};
-        if (err.code === 'FOREIGN_KEY_CONFLICT') {
-          extraErrors.firma_id = 'Seçilen firma veri tabanında bulunamadı.';
-        }
-        return res.status(getHttpStatus(err)).send(
-          renderStajForm({
-            mode: 'edit',
-            id: req.params.id,
-            values,
-            firmalar,
-            fieldErrors: extraErrors,
-            errorMessage: err.message,
-          })
+      return next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/sil', requireRole('firma'), async (req, res, next) => {
+    try {
+      const existing = await stajRepo.getById(req.params.id);
+      if (!existing) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
         );
       }
-      return next(err);
-    }
-  });
-
-  app.post('/stajlar/:id/sil', async (req, res, next) => {
-    try {
-      await stajRepo.remove(req.params.id);
-      const mesaj = encodeURIComponent('Staj pozisyonu başarıyla silindi.');
-      return res.redirect(`/stajlar?mesaj=${mesaj}`);
+      if (Number(existing.firma_id) !== Number(req.user.firma_id)) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın staj ilanını silme yetkiniz yok.');
+      }
+      await stajRepo.remove(existing.staj_id);
+      return res.redirect(`/stajlar?mesaj=${encodeURIComponent('Staj pozisyonu başarıyla silindi.')}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
-        const hata = encodeURIComponent(err.message);
-        return res.redirect(`/stajlar?hata=${hata}`);
+        return res.redirect(`/stajlar?hata=${encodeURIComponent(err.message)}`);
       }
       return next(err);
     }
   });
 
-  // 404 Handler
-  app.use((_req, res) => {
+  app.post('/stajlar/:id/yetkinlikler', requireRole('firma'), async (req, res, next) => {
+    try {
+      const existing = await stajRepo.getById(req.params.id);
+      if (!existing) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+        );
+      }
+      if (Number(existing.firma_id) !== Number(req.user.firma_id)) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın staj yetkinliklerini değiştirme yetkiniz yok.');
+      }
+      const yetkinlikId = parsePositiveInt(req.body.yetkinlik_id);
+      const minSeviye = parseIntInRange(req.body.min_seviye, 1, 5);
+      if (!yetkinlikId) {
+        return res.redirect(`/stajlar/${existing.staj_id}?hata=${encodeURIComponent('Lütfen geçerli bir yetkinlik seçin.')}`);
+      }
+      if (!minSeviye) {
+        return res.redirect(`/stajlar/${existing.staj_id}?hata=${encodeURIComponent('Minimum seviye 1 ile 5 arasında olmalıdır.')}`);
+      }
+      await stajYetkinlikRepo.add(existing.staj_id, yetkinlikId, minSeviye);
+      return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Gerekli yetkinlik staj pozisyonuna eklendi.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        const hata =
+          err.code === 'DUPLICATE_RECORD'
+            ? 'Bu yetkinlik bu pozisyona zaten eklenmiş.'
+            : err.message;
+        return res.redirect(`/stajlar/${req.params.id}?hata=${encodeURIComponent(hata)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/yetkinlikler/:yetkinlikId/guncelle', requireRole('firma'), async (req, res, next) => {
+    try {
+      const existing = await stajRepo.getById(req.params.id);
+      if (!existing || Number(existing.firma_id) !== Number(req.user.firma_id)) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın staj yetkinliklerini değiştirme yetkiniz yok.');
+      }
+      const minSeviye = parseIntInRange(req.body.min_seviye, 1, 5);
+      if (!minSeviye) {
+        return res.redirect(`/stajlar/${existing.staj_id}?hata=${encodeURIComponent('Minimum seviye 1 ile 5 arasında olmalıdır.')}`);
+      }
+      await stajYetkinlikRepo.update(existing.staj_id, req.params.yetkinlikId, minSeviye);
+      return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Minimum yetkinlik seviyesi güncellendi.')}`);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/yetkinlikler/:yetkinlikId/sil', requireRole('firma'), async (req, res, next) => {
+    try {
+      const existing = await stajRepo.getById(req.params.id);
+      if (!existing || Number(existing.firma_id) !== Number(req.user.firma_id)) {
+        return sendForbidden(res, req.user, 'Başka bir firmanın staj yetkinliklerini silme yetkiniz yok.');
+      }
+      await stajYetkinlikRepo.remove(existing.staj_id, req.params.yetkinlikId);
+      return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Yetkinlik şartı pozisyondan kaldırıldı.')}`);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/karsilastirma', requireRole('ogrenci', 'danisman'), async (req, res, next) => {
+    try {
+      const [ogrenciler, stajlar] = await Promise.all([
+        req.user.rol === 'danisman' ? ogrenciRepo.list() : Promise.resolve([]),
+        stajRepo.list(),
+      ]);
+
+      const selectedOgrenciId =
+        req.user.rol === 'ogrenci'
+          ? String(req.user.ogrenci_id)
+          : typeof req.query.ogrenci_id === 'string'
+            ? req.query.ogrenci_id.trim()
+            : '';
+      const selectedStajId = typeof req.query.staj_id === 'string' ? req.query.staj_id.trim() : '';
+
+      let result = null;
+      let errorMessage = '';
+
+      if (selectedOgrenciId && selectedStajId) {
+        try {
+          result = await karsilastirmaRepo.compare(selectedOgrenciId, selectedStajId);
+        } catch (err) {
+          if (err instanceof ValidationError || err instanceof AppError) {
+            errorMessage = err.message;
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      res.send(
+        renderKarsilastirmaPage({
+          ogrenciler,
+          stajlar,
+          selectedOgrenciId,
+          selectedStajId,
+          result,
+          errorMessage,
+          user: req.user,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/cv-rehberi', requireRole('ogrenci'), async (req, res, next) => {
+    try {
+      const targetId = req.user.ogrenci_id;
+      const [ogrenci, yetkinlikler, topYetkinlikler] = await Promise.all([
+        ogrenciRepo.getById(targetId),
+        ogrenciRepo.listYetkinlikler(targetId),
+        raporRepo.enCokTalepEdilenYetkinlikler(),
+      ]);
+
+      res.send(
+        renderCvRehberiPage({
+          ogrenci,
+          yetkinlikler,
+          topYetkinlikler,
+          user: req.user,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/raporlar', requireRole('danisman'), async (req, res, next) => {
+    try {
+      const filters = {
+        sektor_id: typeof req.query.sektor_id === 'string' ? req.query.sektor_id.trim() : '',
+        staj_id: typeof req.query.staj_id === 'string' ? req.query.staj_id.trim() : '',
+      };
+
+      const [sektorler, stajlar, talepRaporu, boslukRaporu] = await Promise.all([
+        sektorRepo.list(),
+        stajRepo.list(),
+        raporRepo.enCokTalepEdilenYetkinlikler({ sektor_id: filters.sektor_id || undefined }),
+        raporRepo.ogrenciYetkinlikBosluklari({
+          sektor_id: filters.sektor_id || undefined,
+          staj_id: filters.staj_id || undefined,
+        }),
+      ]);
+
+      res.send(
+        renderRaporlarPage({
+          sektorler,
+          stajlar,
+          filters,
+          talepRaporu,
+          boslukRaporu,
+          user: req.user,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.use((req, res) => {
     res.status(404).send(
       renderErrorPage({
         status: 404,
         title: 'Sayfa Bulunamadı',
         message: 'Aradığınız sayfa bulunamadı veya taşınmış olabilir.',
+        user: req.user,
       })
     );
   });
 
-  // 500 Handler
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     console.error('Beklenmeyen sunucu hatası:', err);
     res.status(500).send(
       renderErrorPage({
         status: 500,
         title: 'Sunucu Hatası',
         message: 'İşlem sırasında beklenmeyen bir hata oluştu. Veri tabanı bağlantısını kontrol edip tekrar deneyin.',
+        user: req.user,
       })
     );
   });
