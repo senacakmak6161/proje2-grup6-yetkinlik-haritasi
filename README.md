@@ -203,6 +203,8 @@ npm start
 
 Uygulama varsayılan olarak `http://localhost:3000` adresinde çalışır. Gerekirse `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` ve `PORT` ortam değişkenleri ile bağlantı ayarları özelleştirilebilir. Veri erişim katmanı testleri için `npm run test:crud` komutu kullanılır.
 
+Oturum imzası için `SESSION_SECRET` ortam değişkeni verilebilir; tanımlı değilse sunucu her açılışta rastgele bir gizli anahtar üretir. Danışman kaydında istenen doğrulama kodu `ADVISOR_INVITE_CODE` ortam değişkeniyle ayarlanır (yerel testler için varsayılan değer: `DANISMAN-2026`).
+
 ## 🤝 Çalışma düzeni
 
 - Görevler GitHub **Issues** üzerinden takip edilir; her görev bir `P2-xx` koduyla başlar.

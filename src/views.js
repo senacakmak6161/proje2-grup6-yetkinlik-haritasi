@@ -431,7 +431,7 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
 </html>`;
 }
 
-export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [], advisorCode = '' }) {
+export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [] }) {
   const rol = ['ogrenci', 'firma', 'danisman'].includes(values.rol) ? values.rol : 'ogrenci';
   const sektorOptions = sektorler
     .map(
@@ -548,7 +548,7 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
             <div class="form-group">
               <label for="danisman_kodu" class="form-label">Akademisyen Doğrulama Kodu <span class="req">*</span></label>
               <input type="text" id="danisman_kodu" name="danisman_kodu" value="${escapeHtml(values.danisman_kodu)}" placeholder="Bölüm başkanlığı yetki kodu" class="form-control" />
-              <div class="form-hint">Danışman hesabı yalnızca okul/bölüm doğrulama koduyla açılır.${advisorCode ? ` (Test kodu: <code>${escapeHtml(advisorCode)}</code>)` : ''}</div>
+              <div class="form-hint">Danışman hesabı yalnızca bölüm başkanlığından alınan doğrulama koduyla açılır.</div>
             </div>
           </div>
 

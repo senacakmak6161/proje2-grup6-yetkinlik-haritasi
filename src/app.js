@@ -7,7 +7,6 @@ import {
   changePassword,
   createSession,
   destroySession,
-  getAdvisorCodeHint,
   getDemoPasswordHint,
   registerUser,
   requireAuth,
@@ -186,7 +185,15 @@ function getHttpStatus(err) {
 }
 
 function safeRedirectTarget(raw) {
-  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/giris')) {
+  if (
+    typeof raw === 'string' &&
+    raw.startsWith('/') &&
+    !raw.startsWith('//') &&
+    !raw.includes('\\') &&
+    !raw.startsWith('/giris') &&
+    !raw.startsWith('/kayit') &&
+    !raw.startsWith('/cikis')
+  ) {
     return raw;
   }
   return '/';
@@ -194,6 +201,13 @@ function safeRedirectTarget(raw) {
 
 export function createApp() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
 
   app.use(express.urlencoded({ extended: false }));
   app.use(express.static(path.join(__dirname, 'public')));
@@ -252,7 +266,7 @@ export function createApp() {
     }
     try {
       const sektorler = await sektorRepo.list();
-      return res.send(renderRegisterPage({ sektorler, advisorCode: getAdvisorCodeHint() }));
+      return res.send(renderRegisterPage({ sektorler }));
     } catch (err) {
       return next(err);
     }
@@ -273,7 +287,6 @@ export function createApp() {
             errorMessage: err.message,
             errorList: err.errors || [],
             sektorler,
-            advisorCode: getAdvisorCodeHint(),
           })
         );
       }
@@ -324,9 +337,10 @@ export function createApp() {
 
   app.get('/ogrenciler', requireRole('danisman'), async (req, res, next) => {
     try {
+      const sinifVal = parseIntInRange(req.query.sinif, 1, 4);
       const filters = {
         q: typeof req.query.q === 'string' ? req.query.q.trim() : '',
-        sinif: typeof req.query.sinif === 'string' ? req.query.sinif.trim() : '',
+        sinif: sinifVal ? String(sinifVal) : '',
       };
       const items = await dashboardRepo.listOgrenciFiltered(filters);
       const { successMessage, errorMessage } = extractFlash(req);
@@ -421,6 +435,7 @@ export function createApp() {
     try {
       const updated = await ogrenciRepo.update(targetId, { ...values, sinif: Number(values.sinif) });
       req.user.displayName = `${updated.ad} ${updated.soyad}`;
+      req.user.eposta = updated.eposta;
       createSession(res, req.user);
       const mesaj = encodeURIComponent(`Profil bilgileriniz güncellendi.`);
       return res.redirect(`/ogrenciler/${updated.ogrenci_id}?mesaj=${mesaj}`);
@@ -877,12 +892,17 @@ export function createApp() {
 
   app.get('/stajlar', async (req, res, next) => {
     try {
+      const yId = parsePositiveInt(req.query.yetkinlik_id);
+      const sId = parsePositiveInt(req.query.sektor_id);
+      const fId = parsePositiveInt(req.query.firma_id);
+      const minLvl = parseIntInRange(req.query.min_seviye, 1, 5);
+      const rawDurum = typeof req.query.durum === 'string' ? req.query.durum.trim() : '';
       const filters = {
-        yetkinlik_id: typeof req.query.yetkinlik_id === 'string' ? req.query.yetkinlik_id.trim() : '',
-        sektor_id: typeof req.query.sektor_id === 'string' ? req.query.sektor_id.trim() : '',
-        firma_id: typeof req.query.firma_id === 'string' ? req.query.firma_id.trim() : '',
-        min_seviye: typeof req.query.min_seviye === 'string' ? req.query.min_seviye.trim() : '',
-        durum: typeof req.query.durum === 'string' ? req.query.durum.trim() : '',
+        yetkinlik_id: yId ? String(yId) : '',
+        sektor_id: sId ? String(sId) : '',
+        firma_id: fId ? String(fId) : '',
+        min_seviye: minLvl ? String(minLvl) : '',
+        durum: rawDurum === 'Açık' || rawDurum === 'Kapalı' ? rawDurum : '',
       };
 
       const [items, yetkinlikler, sektorler, firmalar] = await Promise.all([
@@ -1010,7 +1030,8 @@ export function createApp() {
 
   app.get('/stajlar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
     try {
-      const item = await stajRepo.getById(req.params.id);
+      const stajId = parsePositiveInt(req.params.id);
+      const item = stajId ? await stajRepo.getById(stajId) : null;
       if (!item) {
         return res.status(404).send(
           renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
@@ -1036,7 +1057,8 @@ export function createApp() {
 
   app.post('/stajlar/:id/duzenle', requireRole('firma'), async (req, res, next) => {
     try {
-      const existing = await stajRepo.getById(req.params.id);
+      const stajId = parsePositiveInt(req.params.id);
+      const existing = stajId ? await stajRepo.getById(stajId) : null;
       if (!existing) {
         return res.status(404).send(
           renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
@@ -1082,7 +1104,8 @@ export function createApp() {
 
   app.post('/stajlar/:id/sil', requireRole('firma'), async (req, res, next) => {
     try {
-      const existing = await stajRepo.getById(req.params.id);
+      const stajId = parsePositiveInt(req.params.id);
+      const existing = stajId ? await stajRepo.getById(stajId) : null;
       if (!existing) {
         return res.status(404).send(
           renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
@@ -1103,7 +1126,8 @@ export function createApp() {
 
   app.post('/stajlar/:id/yetkinlikler', requireRole('firma'), async (req, res, next) => {
     try {
-      const existing = await stajRepo.getById(req.params.id);
+      const stajId = parsePositiveInt(req.params.id);
+      const existing = stajId ? await stajRepo.getById(stajId) : null;
       if (!existing) {
         return res.status(404).send(
           renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
@@ -1135,9 +1159,20 @@ export function createApp() {
   });
 
   app.post('/stajlar/:id/yetkinlikler/:yetkinlikId/guncelle', requireRole('firma'), async (req, res, next) => {
+    const stajId = parsePositiveInt(req.params.id);
+    if (!stajId) {
+      return res.status(404).send(
+        renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+      );
+    }
     try {
-      const existing = await stajRepo.getById(req.params.id);
-      if (!existing || Number(existing.firma_id) !== Number(req.user.firma_id)) {
+      const existing = await stajRepo.getById(stajId);
+      if (!existing) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+        );
+      }
+      if (Number(existing.firma_id) !== Number(req.user.firma_id)) {
         return sendForbidden(res, req.user, 'Başka bir firmanın staj yetkinliklerini değiştirme yetkiniz yok.');
       }
       const minSeviye = parseIntInRange(req.body.min_seviye, 1, 5);
@@ -1147,19 +1182,36 @@ export function createApp() {
       await stajYetkinlikRepo.update(existing.staj_id, req.params.yetkinlikId, minSeviye);
       return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Minimum yetkinlik seviyesi güncellendi.')}`);
     } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`/stajlar/${stajId}?hata=${encodeURIComponent(err.message)}`);
+      }
       return next(err);
     }
   });
 
   app.post('/stajlar/:id/yetkinlikler/:yetkinlikId/sil', requireRole('firma'), async (req, res, next) => {
+    const stajId = parsePositiveInt(req.params.id);
+    if (!stajId) {
+      return res.status(404).send(
+        renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+      );
+    }
     try {
-      const existing = await stajRepo.getById(req.params.id);
-      if (!existing || Number(existing.firma_id) !== Number(req.user.firma_id)) {
+      const existing = await stajRepo.getById(stajId);
+      if (!existing) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
+        );
+      }
+      if (Number(existing.firma_id) !== Number(req.user.firma_id)) {
         return sendForbidden(res, req.user, 'Başka bir firmanın staj yetkinliklerini silme yetkiniz yok.');
       }
       await stajYetkinlikRepo.remove(existing.staj_id, req.params.yetkinlikId);
       return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Yetkinlik şartı pozisyondan kaldırıldı.')}`);
     } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`/stajlar/${stajId}?hata=${encodeURIComponent(err.message)}`);
+      }
       return next(err);
     }
   });
@@ -1218,6 +1270,11 @@ export function createApp() {
         ogrenciRepo.listYetkinlikler(targetId),
         raporRepo.enCokTalepEdilenYetkinlikler(),
       ]);
+      if (!ogrenci) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Öğrenci Bulunamadı', message: 'Öğrenci kaydı bulunamadı.', user: req.user })
+        );
+      }
 
       res.send(
         renderCvRehberiPage({
@@ -1234,9 +1291,11 @@ export function createApp() {
 
   app.get('/raporlar', requireRole('danisman'), async (req, res, next) => {
     try {
+      const sId = parsePositiveInt(req.query.sektor_id);
+      const stId = parsePositiveInt(req.query.staj_id);
       const filters = {
-        sektor_id: typeof req.query.sektor_id === 'string' ? req.query.sektor_id.trim() : '',
-        staj_id: typeof req.query.staj_id === 'string' ? req.query.staj_id.trim() : '',
+        sektor_id: sId ? String(sId) : '',
+        staj_id: stId ? String(stId) : '',
       };
 
       const [sektorler, stajlar, talepRaporu, boslukRaporu] = await Promise.all([
@@ -1266,15 +1325,21 @@ export function createApp() {
 
   app.get('/raporlar/csv', requireRole('danisman'), async (req, res, next) => {
     try {
-      const sektor_id = typeof req.query.sektor_id === 'string' && req.query.sektor_id.trim() ? req.query.sektor_id.trim() : undefined;
-      const staj_id = typeof req.query.staj_id === 'string' && req.query.staj_id.trim() ? req.query.staj_id.trim() : undefined;
+      const sId = parsePositiveInt(req.query.sektor_id);
+      const stId = parsePositiveInt(req.query.staj_id);
+      const sektor_id = sId ? String(sId) : undefined;
+      const staj_id = stId ? String(stId) : undefined;
 
       const [talepRaporu, boslukRaporu] = await Promise.all([
         raporRepo.enCokTalepEdilenYetkinlikler({ sektor_id }),
         raporRepo.ogrenciYetkinlikBosluklari({ sektor_id, staj_id }),
       ]);
 
-      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const esc = (v) => {
+        let s = String(v ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
       const lines = [
         'Bölüm,Yetkinlik / Öğrenci,Kategori / Bölüm,Değer 1,Değer 2',
         ...talepRaporu.map((r) =>

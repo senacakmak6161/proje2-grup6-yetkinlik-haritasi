@@ -4,7 +4,7 @@ import { pool } from './db.js';
 const SESSION_COOKIE = 'yetkinlik_sid';
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Demo1234!';
 const ADVISOR_CODE = process.env.ADVISOR_INVITE_CODE || 'DANISMAN-2026';
-const SESSION_SECRET = process.env.SESSION_SECRET || 'yetkinharita-dev-session-secret-v1';
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function signSession(user) {
@@ -72,7 +72,7 @@ export async function ensureDemoPasswordHashes() {
 export async function authenticateUser(eposta, parola) {
   if (typeof eposta !== 'string' || typeof parola !== 'string') return null;
   const cleanEmail = eposta.trim().toLowerCase();
-  if (!cleanEmail || !parola) return null;
+  if (!cleanEmail || !parola || parola.length > 128) return null;
 
   const { rows } = await pool.query(
     `SELECT k.kullanici_id, k.eposta, k.parola_ozeti, k.rol, k.ogrenci_id, k.firma_id,
@@ -111,7 +111,13 @@ function parseCookies(cookieHeader) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
+    const raw = part.slice(idx + 1).trim();
+    let val = raw;
+    try {
+      val = decodeURIComponent(raw);
+    } catch {
+      val = raw;
+    }
     result[key] = val;
   }
   return result;
@@ -152,15 +158,13 @@ export function getDemoPasswordHint() {
   return DEMO_PASSWORD;
 }
 
-export function getAdvisorCodeHint() {
-  return ADVISOR_CODE;
-}
-
 export async function changePassword(kullaniciId, currentPassword, newPassword, confirmPassword) {
   const errors = [];
   if (!currentPassword) errors.push('Mevcut parola zorunludur.');
   if (typeof newPassword !== 'string' || newPassword.length < 6) {
     errors.push('Yeni parola en az 6 karakter olmalıdır.');
+  } else if (newPassword.length > 128) {
+    errors.push('Yeni parola en fazla 128 karakter olabilir.');
   } else if (newPassword !== confirmPassword) {
     errors.push('Yeni parola ve tekrarı eşleşmiyor.');
   }
@@ -197,9 +201,13 @@ export async function registerUser(input) {
   const errors = [];
   if (!eposta || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eposta)) {
     errors.push('Geçerli bir e-posta adresi girin.');
+  } else if (eposta.length > 255) {
+    errors.push('E-posta adresi en fazla 255 karakter olabilir.');
   }
   if (parola.length < 6) {
     errors.push('Parola en az 6 karakter olmalıdır.');
+  } else if (parola.length > 128) {
+    errors.push('Parola en fazla 128 karakter olabilir.');
   } else if (parola !== parolaTekrar) {
     errors.push('Parola ve parola tekrarı eşleşmiyor.');
   }
@@ -219,8 +227,11 @@ export async function registerUser(input) {
     bolum = typeof input.bolum === 'string' ? input.bolum.trim() : '';
     sinif = Number(input.sinif);
     if (!ad) errors.push('Ad alanı zorunludur.');
+    else if (ad.length > 100) errors.push('Ad en fazla 100 karakter olabilir.');
     if (!soyad) errors.push('Soyad alanı zorunludur.');
+    else if (soyad.length > 100) errors.push('Soyad en fazla 100 karakter olabilir.');
     if (!bolum) errors.push('Bölüm alanı zorunludur.');
+    else if (bolum.length > 150) errors.push('Bölüm en fazla 150 karakter olabilir.');
     if (!Number.isInteger(sinif) || sinif < 1 || sinif > 4) {
       errors.push('Sınıf 1 ile 4 arasında olmalıdır.');
     }
@@ -230,13 +241,20 @@ export async function registerUser(input) {
     sehir = typeof input.sehir === 'string' && input.sehir.trim() ? input.sehir.trim() : null;
     webSitesi = typeof input.web_sitesi === 'string' && input.web_sitesi.trim() ? input.web_sitesi.trim() : null;
     if (!firmaAd) errors.push('Firma adı zorunludur.');
+    else if (firmaAd.length > 150) errors.push('Firma adı en fazla 150 karakter olabilir.');
     if (!Number.isInteger(sektorId) || sektorId <= 0) errors.push('Sektör seçimi zorunludur.');
+    if (sehir && sehir.length > 100) errors.push('Şehir en fazla 100 karakter olabilir.');
+    if (webSitesi && webSitesi.length > 255) errors.push('Web sitesi en fazla 255 karakter olabilir.');
   } else if (rol === 'danisman') {
     const girilenKod = typeof input.danisman_kodu === 'string' ? input.danisman_kodu.trim().toUpperCase() : '';
     if (!girilenKod) {
       errors.push('Danışman (akademisyen) doğrulama kodu zorunludur.');
-    } else if (girilenKod !== ADVISOR_CODE.toUpperCase()) {
-      errors.push('Danışman doğrulama kodu hatalı. Bölüm başkanlığından alınan yetki kodunu girin.');
+    } else {
+      const a = crypto.createHash('sha256').update(girilenKod).digest();
+      const b = crypto.createHash('sha256').update(ADVISOR_CODE.toUpperCase()).digest();
+      if (!crypto.timingSafeEqual(a, b)) {
+        errors.push('Danışman doğrulama kodu hatalı. Bölüm başkanlığından alınan yetki kodunu girin.');
+      }
     }
   }
 
@@ -302,6 +320,11 @@ export async function registerUser(input) {
       );
       conflict.status = 409;
       throw conflict;
+    }
+    if (err.code === '23503') {
+      const badRef = new Error('Seçilen sektör bulunamadı.');
+      badRef.status = 400;
+      throw badRef;
     }
     throw err;
   } finally {

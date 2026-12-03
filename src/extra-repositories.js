@@ -190,14 +190,17 @@ export const ogrenciRepo = {
   },
 
   async update(id, input) {
+    const validId = validateId(id, 'ogrenci_id');
+    const ad = requireString(input?.ad, 'Ad', 100);
+    const soyad = requireString(input?.soyad, 'Soyad', 100);
+    const eposta = requireString(input?.eposta, 'E-posta', 255).toLowerCase();
+    const bolum = requireString(input?.bolum, 'Bölüm', 150);
+    const sinif = requireIntInRange(input?.sinif, 'Sınıf', 1, 4);
+
+    const client = await pool.connect();
     try {
-      const validId = validateId(id, 'ogrenci_id');
-      const ad = requireString(input?.ad, 'Ad', 100);
-      const soyad = requireString(input?.soyad, 'Soyad', 100);
-      const eposta = requireString(input?.eposta, 'E-posta', 255);
-      const bolum = requireString(input?.bolum, 'Bölüm', 150);
-      const sinif = requireIntInRange(input?.sinif, 'Sınıf', 1, 4);
-      const { rows } = await pool.query(
+      await client.query('BEGIN');
+      const { rows } = await client.query(
         `UPDATE ogrenci
          SET ad = $1, soyad = $2, eposta = $3, bolum = $4, sinif = $5
          WHERE ogrenci_id = $6
@@ -207,9 +210,17 @@ export const ogrenciRepo = {
       if (!rows[0]) {
         throw new AppError('Güncellenecek öğrenci bulunamadı.', 'NOT_FOUND', 404);
       }
+      await client.query(
+        `UPDATE kullanici SET eposta = $1 WHERE ogrenci_id = $2`,
+        [eposta, validId]
+      );
+      await client.query('COMMIT');
       return rows[0];
     } catch (err) {
+      await client.query('ROLLBACK');
       throw mapPgError(err, 'Öğrenci güncelleme');
+    } finally {
+      client.release();
     }
   },
 
