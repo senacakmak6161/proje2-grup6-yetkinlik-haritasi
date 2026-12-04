@@ -39,7 +39,7 @@ Her hikâye bir veya birkaç işlev kimliğine (FR) bağlıdır. FR'ler `02-gere
 | US-02 | Öğrenci | Bir öğrenci olarak bildiğim yetkinlikleri seviyeleriyle eklemek ve güncellemek istiyorum, çünkü gelişimimi takip etmek isterim. | FR-03, FR-12 |
 | US-03 | Öğrenci | Bir öğrenci olarak bir staj pozisyonunu seçip hangi yetkinliklerin eşleştiğini ve hangilerinin eksik olduğunu görmek istiyorum, çünkü neye çalışmam gerektiğini anlamak isterim. | FR-08 |
 | US-04 | Öğrenci | Bir öğrenci olarak stajları teknoloji, sektör veya firmaya göre filtrelemek istiyorum, çünkü bana uygun ilanları hızlı bulmak isterim. | FR-09 |
-| US-05 | Firma temsilcisi | Bir firma temsilcisi olarak firmamı ve bağlı olduğu sektörü kaydetmek istiyorum, çünkü staj ilanlarımın kime ait olduğu belli olsun. | FR-04, FR-05 |
+| US-05 | Firma temsilcisi | Bir firma temsilcisi olarak firmamı ve faaliyet gösterdiği sektörleri kaydetmek istiyorum, çünkü staj ilanlarımın kime ait olduğu belli olsun. | FR-04, FR-05 |
 | US-06 | Firma temsilcisi | Bir firma temsilcisi olarak bir staj pozisyonu açıp gereken yetkinlikleri ve minimum seviyelerini tanımlamak istiyorum, çünkü beklentimi standart biçimde ifade etmek isterim. | FR-06, FR-07 |
 | US-07 | Danışman | Bir danışman olarak sektör ve pozisyonlarda en çok talep edilen yetkinlikleri görmek istiyorum, çünkü öğrencileri bu alanlara yönlendirmek isterim. | FR-10 |
 | US-08 | Danışman | Bir danışman olarak öğrencilerin seçili bir sektör için hangi yetkinliklerde eksik olduğunu toplu görmek istiyorum, çünkü eğitim ve yönlendirme planı yapmak isterim. | FR-11 |

@@ -1,5 +1,5 @@
 import { pool } from './db.js';
-import { AppError } from './repositories.js';
+import { AppError, sektorAdSql } from './repositories.js';
 import { ValidationError, validateId } from './validate.js';
 
 function requireString(val, fieldName, maxLen) {
@@ -65,9 +65,9 @@ export const sektorRepo = {
   async list() {
     try {
       const { rows } = await pool.query(
-        `SELECT s.sektor_id, s.ad, s.aciklama, COUNT(f.firma_id)::int AS firma_sayisi
+        `SELECT s.sektor_id, s.ad, s.aciklama, COUNT(fs.firma_id)::int AS firma_sayisi
          FROM sektor s
-         LEFT JOIN firma f ON f.sektor_id = s.sektor_id
+         LEFT JOIN firma_sektor fs ON fs.sektor_id = s.sektor_id
          GROUP BY s.sektor_id, s.ad, s.aciklama
          ORDER BY s.sektor_id ASC`
       );
@@ -320,11 +320,10 @@ export const stajYetkinlikRepo = {
     try {
       const validId = validateId(stajId, 'staj_id');
       const { rows } = await pool.query(
-        `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, s.ad AS sektor_ad,
+        `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, ${sektorAdSql('st.firma_id')} AS sektor_ad,
                 st.baslik, st.aciklama, st.durum
          FROM staj st
          JOIN firma f ON f.firma_id = st.firma_id
-         JOIN sektor s ON s.sektor_id = f.sektor_id
          WHERE st.staj_id = $1`,
         [validId]
       );
@@ -483,7 +482,9 @@ export const stajFilterRepo = {
       if (sektor_id) {
         const sid = validateId(sektor_id, 'sektor_id');
         params.push(sid);
-        conditions.push(`f.sektor_id = $${params.length}`);
+        conditions.push(
+          `EXISTS (SELECT 1 FROM firma_sektor fsx WHERE fsx.firma_id = st.firma_id AND fsx.sektor_id = $${params.length})`
+        );
       }
 
       if (firma_id) {
@@ -514,7 +515,7 @@ export const stajFilterRepo = {
 
       const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
       const { rows } = await pool.query(
-        `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, s.ad AS sektor_ad,
+        `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, ${sektorAdSql('st.firma_id')} AS sektor_ad,
                 st.baslik, st.aciklama, st.durum,
                 COALESCE(
                   STRING_AGG(y.ad || ' (' || sy2.min_seviye || ')', ', ' ORDER BY y.ad),
@@ -522,11 +523,10 @@ export const stajFilterRepo = {
                 ) AS yetkinlik_ozeti
          FROM staj st
          JOIN firma f ON f.firma_id = st.firma_id
-         JOIN sektor s ON s.sektor_id = f.sektor_id
          LEFT JOIN staj_yetkinlik sy2 ON sy2.staj_id = st.staj_id
          LEFT JOIN yetkinlik y ON y.yetkinlik_id = sy2.yetkinlik_id
          ${whereSql}
-         GROUP BY st.staj_id, st.firma_id, f.ad, s.ad, st.baslik, st.aciklama, st.durum
+         GROUP BY st.staj_id, st.firma_id, f.ad, st.baslik, st.aciklama, st.durum
          ORDER BY st.staj_id ASC`,
         params
       );
@@ -545,7 +545,7 @@ export const raporRepo = {
       if (sektor_id) {
         const sid = validateId(sektor_id, 'sektor_id');
         params.push(sid);
-        whereSql = `WHERE f.sektor_id = $1`;
+        whereSql = `WHERE EXISTS (SELECT 1 FROM firma_sektor fsx WHERE fsx.firma_id = f.firma_id AND fsx.sektor_id = $1)`;
       }
 
       const { rows } = await pool.query(
@@ -577,7 +577,9 @@ export const raporRepo = {
       if (sektor_id) {
         const sid = validateId(sektor_id, 'sektor_id');
         params.push(sid);
-        conds.push(`f.sektor_id = $${params.length}`);
+        conds.push(
+          `EXISTS (SELECT 1 FROM firma_sektor fsx WHERE fsx.firma_id = f.firma_id AND fsx.sektor_id = $${params.length})`
+        );
       }
       if (staj_id) {
         const stid = validateId(staj_id, 'staj_id');
@@ -809,9 +811,12 @@ export const dashboardRepo = {
       const fid = validateId(firmaId, 'firma_id');
       const { rows: firmaRows } = await pool.query(
         `SELECT f.firma_id, f.ad, f.sehir, f.web_sitesi,
-                s.sektor_id, s.ad AS sektor_ad, s.aciklama AS sektor_aciklama
+                ${sektorAdSql('f.firma_id')} AS sektor_ad,
+                COALESCE((SELECT JSON_AGG(JSON_BUILD_OBJECT('sektor_id', s.sektor_id, 'ad', s.ad, 'aciklama', s.aciklama)
+                                          ORDER BY s.ad)
+                          FROM firma_sektor fs JOIN sektor s ON s.sektor_id = fs.sektor_id
+                          WHERE fs.firma_id = f.firma_id), '[]'::json) AS sektorler
          FROM firma f
-         JOIN sektor s ON s.sektor_id = f.sektor_id
          WHERE f.firma_id = $1`,
         [fid]
       );

@@ -24,16 +24,28 @@ INSERT INTO sektor (ad, aciklama) VALUES
     ('Siber Güvenlik',     'Ağ güvenliği, sızma testi ve güvenlik operasyonları'),
     ('Yapay Zeka ve Veri', 'Veri mühendisliği, analitik ve makine öğrenmesi');
 
-INSERT INTO firma (ad, sektor_id, sehir, web_sitesi)
-SELECT v.ad, s.sektor_id, v.sehir, v.web_sitesi
+INSERT INTO firma (ad, sehir, web_sitesi) VALUES
+    ('Kurgu Yazılım',         'İstanbul', 'https://kurgu-yazilim.example'),
+    ('Hayali Finans',         'Ankara',   'https://hayali-finans.example'),
+    ('Deneme Ticaret',        'İzmir',    NULL),
+    ('Atlas Veri Sistemleri', 'İstanbul', 'https://atlas-veri.example'),
+    ('Kalkan Siber',          'Ankara',   'https://kalkan-siber.example'),
+    ('Poyraz Bulut',          'Bursa',    'https://poyraz-bulut.example');
+
+-- Firma–sektör eşleşmeleri (bazı firmalar birden çok sektörde faaliyet gösterir)
+INSERT INTO firma_sektor (firma_id, sektor_id)
+SELECT f.firma_id, s.sektor_id
 FROM (VALUES
-    ('Kurgu Yazılım',         'Yazılım',            'İstanbul', 'https://kurgu-yazilim.example'),
-    ('Hayali Finans',         'Finans',             'Ankara',   'https://hayali-finans.example'),
-    ('Deneme Ticaret',        'E-ticaret',          'İzmir',    NULL),
-    ('Atlas Veri Sistemleri', 'Yapay Zeka ve Veri', 'İstanbul', 'https://atlas-veri.example'),
-    ('Kalkan Siber',          'Siber Güvenlik',     'Ankara',   'https://kalkan-siber.example'),
-    ('Poyraz Bulut',          'Yazılım',            'Bursa',    'https://poyraz-bulut.example')
-) AS v (ad, sektor_ad, sehir, web_sitesi)
+    ('Kurgu Yazılım',         'Yazılım'),
+    ('Hayali Finans',         'Finans'),
+    ('Hayali Finans',         'Yazılım'),
+    ('Deneme Ticaret',        'E-ticaret'),
+    ('Atlas Veri Sistemleri', 'Yapay Zeka ve Veri'),
+    ('Atlas Veri Sistemleri', 'Yazılım'),
+    ('Kalkan Siber',          'Siber Güvenlik'),
+    ('Poyraz Bulut',          'Yazılım')
+) AS v (firma_ad, sektor_ad)
+JOIN firma f  ON f.ad = v.firma_ad
 JOIN sektor s ON s.ad = v.sektor_ad;
 
 INSERT INTO staj (firma_id, baslik, aciklama, durum)

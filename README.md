@@ -77,11 +77,12 @@ Yetkinlik düzeyi **1–5** arası sayısal olarak saklanır (arayüzde 1–2 Ba
 
 ## 🗄️ Veri modeli
 
-8 tablo; iki çoktan çoğa ilişki ara tablolarla kurulur (`OGRENCI_YETKINLIK`, `STAJ_YETKINLIK`).
+9 tablo; üç çoktan çoğa ilişki ara tablolarla kurulur (`FIRMA_SEKTOR`, `OGRENCI_YETKINLIK`, `STAJ_YETKINLIK`). Bir firma birden fazla sektörde faaliyet gösterebilir.
 
 ```mermaid
 erDiagram
-    SEKTOR ||--o{ FIRMA : "icerir"
+    FIRMA ||--|{ FIRMA_SEKTOR : "faaliyet gosterir"
+    FIRMA_SEKTOR }o--|| SEKTOR : "sektoru"
     FIRMA |o--o{ KULLANICI : "temsilci hesabi"
     OGRENCI |o--o| KULLANICI : "hesabi"
     FIRMA ||--o{ STAJ : "acar"
@@ -105,7 +106,10 @@ erDiagram
     FIRMA {
         int firma_id PK
         string ad UK
-        int sektor_id FK
+    }
+    FIRMA_SEKTOR {
+        int firma_id PK, FK
+        int sektor_id PK, FK
     }
     STAJ {
         int staj_id PK
@@ -232,7 +236,7 @@ psql -U postgres -d proje2 -v ON_ERROR_STOP=1 -f db/seed.sql
 
 `seed.sql` boş tablolar için yazılmıştır. Yukarıdaki komutlar veri tabanını önce silip baştan kurar; `git pull` sonrası `schema.sql` veya `seed.sql` değiştiyse aynı adımları tekrarlayın.
 
-Kurulumdan sonra beklenen kayıt sayıları: 5 sektör, 6 firma, 8 staj, 8 öğrenci, 10 yetkinlik, 14 kullanıcı hesabı.
+Kurulumdan sonra beklenen kayıt sayıları: 5 sektör, 6 firma, 8 firma–sektör eşleşmesi, 8 staj, 8 öğrenci, 10 yetkinlik, 14 kullanıcı hesabı.
 
 ### Web uygulamasını çalıştırma
 

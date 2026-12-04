@@ -99,6 +99,12 @@ function collectYetkinlikFieldErrors(body) {
   return errors;
 }
 
+// Formdan tek değer ya da dizi olarak gelen sektör seçimlerini geçerli kimlik listesine çevirir.
+function toSektorIdList(val) {
+  const list = Array.isArray(val) ? val : val === undefined || val === null ? [] : [val];
+  return [...new Set(list.map((v) => parsePositiveInt(v)).filter(Boolean))];
+}
+
 function collectSektorFieldErrors(body) {
   const errors = {};
   const ad = typeof body.ad === 'string' ? body.ad.trim() : '';
@@ -114,14 +120,14 @@ function collectSektorFieldErrors(body) {
 function collectFirmaFieldErrors(body) {
   const errors = {};
   const ad = typeof body.ad === 'string' ? body.ad.trim() : '';
-  const sektorId = parsePositiveInt(body.sektor_id);
+  const sektorIds = toSektorIdList(body.sektor_id);
   const sehir = typeof body.sehir === 'string' ? body.sehir.trim() : '';
   const webSitesi = typeof body.web_sitesi === 'string' ? body.web_sitesi.trim() : '';
 
   if (!ad) errors.ad = 'Firma adı zorunludur ve boş bırakılamaz.';
   else if (ad.length > 150) errors.ad = 'Firma adı en fazla 150 karakter olabilir.';
 
-  if (!sektorId) errors.sektor_id = 'Geçerli bir sektör seçilmelidir.';
+  if (sektorIds.length === 0) errors.sektor_id = 'En az bir sektör seçilmelidir.';
   if (sehir.length > 100) errors.sehir = 'Şehir en fazla 100 karakter olabilir.';
   if (webSitesi.length > 255) errors.web_sitesi = 'Web sitesi en fazla 255 karakter olabilir.';
   return errors;
@@ -827,7 +833,7 @@ export function createApp() {
     }
     const values = {
       ad: req.body.ad || '',
-      sektor_id: req.body.sektor_id || '',
+      sektor_ids: toSektorIdList(req.body.sektor_id),
       sehir: req.body.sehir || '',
       web_sitesi: req.body.web_sitesi || '',
     };
@@ -849,7 +855,7 @@ export function createApp() {
       }
       const updated = await firmaRepo.update(targetId, {
         ad: values.ad,
-        sektor_id: Number(values.sektor_id),
+        sektor_ids: values.sektor_ids,
         sehir: values.sehir,
         web_sitesi: values.web_sitesi,
       });

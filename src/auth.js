@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { pool } from './db.js';
+import { replaceFirmaSektorleri } from './repositories.js';
+import { validateSektorIds } from './validate.js';
 
 const SESSION_COOKIE = 'yetkinlik_sid';
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Demo1234!';
@@ -217,7 +219,7 @@ export async function registerUser(input) {
   let bolum = '';
   let sinif = null;
   let firmaAd = '';
-  let sektorId = null;
+  let sektorIds = [];
   let sehir = null;
   let webSitesi = null;
 
@@ -237,12 +239,16 @@ export async function registerUser(input) {
     }
   } else if (rol === 'firma') {
     firmaAd = typeof input.firma_ad === 'string' ? input.firma_ad.trim() : '';
-    sektorId = Number(input.sektor_id);
+    try {
+      sektorIds = validateSektorIds(input.sektor_id);
+    } catch {
+      sektorIds = [];
+    }
     sehir = typeof input.sehir === 'string' && input.sehir.trim() ? input.sehir.trim() : null;
     webSitesi = typeof input.web_sitesi === 'string' && input.web_sitesi.trim() ? input.web_sitesi.trim() : null;
     if (!firmaAd) errors.push('Firma adı zorunludur.');
     else if (firmaAd.length > 150) errors.push('Firma adı en fazla 150 karakter olabilir.');
-    if (!Number.isInteger(sektorId) || sektorId <= 0) errors.push('Sektör seçimi zorunludur.');
+    if (sektorIds.length === 0) errors.push('En az bir sektör seçilmelidir.');
     if (sehir && sehir.length > 100) errors.push('Şehir en fazla 100 karakter olabilir.');
     if (webSitesi && webSitesi.length > 255) errors.push('Web sitesi en fazla 255 karakter olabilir.');
   } else if (rol === 'danisman') {
@@ -285,12 +291,13 @@ export async function registerUser(input) {
       displayName = `${ad} ${soyad}`;
     } else if (rol === 'firma') {
       const firmaRes = await client.query(
-        `INSERT INTO firma (ad, sektor_id, sehir, web_sitesi)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO firma (ad, sehir, web_sitesi)
+         VALUES ($1, $2, $3)
          RETURNING firma_id`,
-        [firmaAd, sektorId, sehir, webSitesi]
+        [firmaAd, sehir, webSitesi]
       );
       firmaId = firmaRes.rows[0].firma_id;
+      await replaceFirmaSektorleri(client, firmaId, sektorIds);
       displayName = firmaAd;
     }
 
