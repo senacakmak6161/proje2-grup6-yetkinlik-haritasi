@@ -78,11 +78,14 @@ export async function authenticateUser(eposta, parola) {
 
   const { rows } = await pool.query(
     `SELECT k.kullanici_id, k.eposta, k.parola_ozeti, k.rol, k.ogrenci_id, k.firma_id,
+            k.danisman_id, k.ad_soyad,
             o.ad AS ogrenci_ad, o.soyad AS ogrenci_soyad,
-            f.ad AS firma_ad
+            f.ad AS firma_ad,
+            d.ad AS danisman_ad, d.soyad AS danisman_soyad, d.unvan AS danisman_unvan
      FROM kullanici k
      LEFT JOIN ogrenci o ON o.ogrenci_id = k.ogrenci_id
      LEFT JOIN firma f ON f.firma_id = k.firma_id
+     LEFT JOIN danisman d ON d.danisman_id = k.danisman_id
      WHERE LOWER(k.eposta) = $1`,
     [cleanEmail]
   );
@@ -97,12 +100,14 @@ export async function authenticateUser(eposta, parola) {
     rol: user.rol,
     ogrenci_id: user.ogrenci_id,
     firma_id: user.firma_id,
+    danisman_id: user.danisman_id,
+    firma_ad: user.firma_ad || null,
     displayName:
       user.rol === 'ogrenci'
         ? `${user.ogrenci_ad} ${user.ogrenci_soyad}`
         : user.rol === 'firma'
-          ? user.firma_ad
-          : 'Danışman',
+          ? user.ad_soyad || user.firma_ad
+          : [user.danisman_unvan, user.danisman_ad, user.danisman_soyad].filter(Boolean).join(' ') || 'Danışman',
   };
 }
 
@@ -222,6 +227,9 @@ export async function registerUser(input) {
   let sektorIds = [];
   let sehir = null;
   let webSitesi = null;
+  let danismanId = null;
+  let temsilciAdSoyad = '';
+  let unvan = null;
 
   if (rol === 'ogrenci') {
     ad = typeof input.ad === 'string' ? input.ad.trim() : '';
@@ -237,7 +245,17 @@ export async function registerUser(input) {
     if (!Number.isInteger(sinif) || sinif < 1 || sinif > 4) {
       errors.push('Sınıf 1 ile 4 arasında olmalıdır.');
     }
+    if (input.danisman_id !== undefined && input.danisman_id !== '') {
+      danismanId = Number(input.danisman_id);
+      if (!Number.isInteger(danismanId) || danismanId <= 0) {
+        errors.push('Geçerli bir danışman seçin.');
+        danismanId = null;
+      }
+    }
   } else if (rol === 'firma') {
+    temsilciAdSoyad = typeof input.temsilci_ad_soyad === 'string' ? input.temsilci_ad_soyad.trim() : '';
+    if (!temsilciAdSoyad) errors.push('Temsilci adı soyadı zorunludur.');
+    else if (temsilciAdSoyad.length > 150) errors.push('Temsilci adı soyadı en fazla 150 karakter olabilir.');
     firmaAd = typeof input.firma_ad === 'string' ? input.firma_ad.trim() : '';
     try {
       sektorIds = validateSektorIds(input.sektor_id);
@@ -252,6 +270,17 @@ export async function registerUser(input) {
     if (sehir && sehir.length > 100) errors.push('Şehir en fazla 100 karakter olabilir.');
     if (webSitesi && webSitesi.length > 255) errors.push('Web sitesi en fazla 255 karakter olabilir.');
   } else if (rol === 'danisman') {
+    ad = typeof input.d_ad === 'string' ? input.d_ad.trim() : '';
+    soyad = typeof input.d_soyad === 'string' ? input.d_soyad.trim() : '';
+    bolum = typeof input.d_bolum === 'string' ? input.d_bolum.trim() : '';
+    unvan = typeof input.d_unvan === 'string' && input.d_unvan.trim() ? input.d_unvan.trim() : null;
+    if (!ad) errors.push('Ad alanı zorunludur.');
+    else if (ad.length > 100) errors.push('Ad en fazla 100 karakter olabilir.');
+    if (!soyad) errors.push('Soyad alanı zorunludur.');
+    else if (soyad.length > 100) errors.push('Soyad en fazla 100 karakter olabilir.');
+    if (!bolum) errors.push('Bölüm alanı zorunludur.');
+    else if (bolum.length > 150) errors.push('Bölüm en fazla 150 karakter olabilir.');
+    if (unvan && unvan.length > 50) errors.push('Unvan en fazla 50 karakter olabilir.');
     const girilenKod = typeof input.danisman_kodu === 'string' ? input.danisman_kodu.trim().toUpperCase() : '';
     if (!girilenKod) {
       errors.push('Danışman (akademisyen) doğrulama kodu zorunludur.');
@@ -278,14 +307,16 @@ export async function registerUser(input) {
 
     let ogrenciId = null;
     let firmaId = null;
+    let yeniDanismanId = null;
+    let firmaAdi = null;
     let displayName = 'Danışman';
 
     if (rol === 'ogrenci') {
       const ogrRes = await client.query(
-        `INSERT INTO ogrenci (ad, soyad, eposta, bolum, sinif)
-         VALUES ($1, $2, $3, $4, $5)
+        `INSERT INTO ogrenci (ad, soyad, eposta, bolum, sinif, danisman_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING ogrenci_id`,
-        [ad, soyad, eposta, bolum, sinif]
+        [ad, soyad, eposta, bolum, sinif, danismanId]
       );
       ogrenciId = ogrRes.rows[0].ogrenci_id;
       displayName = `${ad} ${soyad}`;
@@ -298,14 +329,24 @@ export async function registerUser(input) {
       );
       firmaId = firmaRes.rows[0].firma_id;
       await replaceFirmaSektorleri(client, firmaId, sektorIds);
-      displayName = firmaAd;
+      firmaAdi = firmaAd;
+      displayName = temsilciAdSoyad;
+    } else if (rol === 'danisman') {
+      const dRes = await client.query(
+        `INSERT INTO danisman (ad, soyad, eposta, unvan, bolum)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING danisman_id`,
+        [ad, soyad, eposta, unvan, bolum]
+      );
+      yeniDanismanId = dRes.rows[0].danisman_id;
+      displayName = [unvan, ad, soyad].filter(Boolean).join(' ');
     }
 
     const userRes = await client.query(
-      `INSERT INTO kullanici (eposta, parola_ozeti, rol, ogrenci_id, firma_id)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO kullanici (eposta, parola_ozeti, rol, ogrenci_id, firma_id, danisman_id, ad_soyad)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING kullanici_id`,
-      [eposta, hash, rol, ogrenciId, firmaId]
+      [eposta, hash, rol, ogrenciId, firmaId, yeniDanismanId, rol === 'firma' ? temsilciAdSoyad : null]
     );
 
     await client.query('COMMIT');
@@ -315,6 +356,8 @@ export async function registerUser(input) {
       rol,
       ogrenci_id: ogrenciId,
       firma_id: firmaId,
+      danisman_id: yeniDanismanId,
+      firma_ad: firmaAdi,
       displayName,
     };
   } catch (err) {
@@ -329,7 +372,7 @@ export async function registerUser(input) {
       throw conflict;
     }
     if (err.code === '23503') {
-      const badRef = new Error('Seçilen sektör bulunamadı.');
+      const badRef = new Error(rol === 'ogrenci' ? 'Seçilen danışman bulunamadı.' : 'Seçilen sektör bulunamadı.');
       badRef.status = 400;
       throw badRef;
     }

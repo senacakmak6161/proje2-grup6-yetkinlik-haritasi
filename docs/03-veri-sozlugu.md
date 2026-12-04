@@ -11,6 +11,8 @@ Bu belge teknolojiden bağımsızdır; veri türleri genel adlarla yazılmışt�
 |---|---|
 | Kullanici | Sisteme giriş yapan hesap; rolü öğrenci, danışman veya firma temsilcisi |
 | Ogrenci | Sistemde yetkinlikleri takip edilen öğrenci |
+| Danisman | Öğrencilerin staj sürecini izleyen akademik danışman |
+| Basvuru | Öğrencinin bir staj ilanına başvurusu ve sonucu |
 | Sektor | Firmanın faaliyet alanı (örn. yazılım, finans) |
 | Firma | Staj ilanı açan kurum; bir veya daha çok sektörde faaliyet gösterir |
 | FirmaSektor | Firma ile sektör arasındaki ilişki |
@@ -32,8 +34,20 @@ Bu belge teknolojiden bağımsızdır; veri türleri genel adlarla yazılmışt�
 | rol | METIN | Z, CHECK ('ogrenci','danisman','firma') | Kullanıcının rolü |
 | ogrenci_id | TAMSAYI | FK → Ogrenci, U | Rolü öğrenci ise dolu, değilse boş |
 | firma_id | TAMSAYI | FK → Firma | Rolü firma ise dolu, değilse boş |
+| danisman_id | TAMSAYI | FK → Danisman, U | Rolü danışman ise dolu, değilse boş |
+| ad_soyad | METIN | | Firma temsilcisinin adı soyadı (rol 'firma' ise zorunlu) |
 
-Ek kısıt: rol 'ogrenci' ise yalnızca `ogrenci_id`, rol 'firma' ise yalnızca `firma_id` dolu olur; rol 'danisman' ise ikisi de boştur (CHECK ile korunabilir).
+Ek kısıt (CHECK): rol 'ogrenci' ise yalnızca `ogrenci_id`, rol 'firma' ise yalnızca `firma_id` (ve `ad_soyad`), rol 'danisman' ise yalnızca `danisman_id` dolu olur.
+
+### Danisman
+| Alan | Tür | Kısıt | Açıklama |
+|---|---|---|---|
+| danisman_id | TAMSAYI | PK | Kimlik |
+| ad | METIN | Z | Ad |
+| soyad | METIN | Z | Soyad |
+| eposta | METIN | Z, U | Sentetik e-posta |
+| unvan | METIN | | Örn. Dr. Öğr. Üyesi |
+| bolum | METIN | Z | Danışmanın bölümü |
 
 ### Ogrenci
 | Alan | Tür | Kısıt | Açıklama |
@@ -44,6 +58,7 @@ Ek kısıt: rol 'ogrenci' ise yalnızca `ogrenci_id`, rol 'firma' ise yalnızca 
 | eposta | METIN | Z, U | Sentetik e-posta |
 | bolum | METIN | Z | Bölüm/program |
 | sinif | TAMSAYI | Z, CHECK 1–4 | Sınıf |
+| danisman_id | TAMSAYI | FK → Danisman | Öğrencinin danışmanı; henüz atanmadıysa boş |
 
 ### Sektor
 | Alan | Tür | Kısıt | Açıklama |
@@ -84,6 +99,10 @@ Bileşik PK (firma_id, sektor_id). Her firmanın en az bir sektörü olmalıdır
 | baslik | METIN | Z | Pozisyon başlığı |
 | aciklama | METIN | | İlan açıklaması |
 | durum | METIN | Z, CHECK ('Açık','Kapalı') | İlan durumu |
+| son_basvuru_tarihi | TARIH | | Bu tarihten sonra başvuru alınmaz |
+| baslangic_tarihi | TARIH | | Staj başlangıcı |
+| bitis_tarihi | TARIH | CHECK ≥ baslangic_tarihi | Staj bitişi |
+| kontenjan | TAMSAYI | CHECK > 0 | Alınacak stajyer sayısı; boşsa sınırsız |
 
 ### OgrenciYetkinlik (çoktan çoğa ara tablo)
 | Alan | Tür | Kısıt | Açıklama |
@@ -100,8 +119,19 @@ Bileşik PK (ogrenci_id, yetkinlik_id): aynı yetkinlik aynı öğrenciye bir ke
 | staj_id | TAMSAYI | PK, FK → Staj | |
 | yetkinlik_id | TAMSAYI | PK, FK → Yetkinlik | |
 | min_seviye | TAMSAYI | Z, CHECK 1–5 | Beklenen minimum düzey |
+| zorunlu | MANTIKSAL | Z, varsayılan DOĞRU | Doğru: olmazsa olmaz şart · Yanlış: tercih sebebi |
 
 Bileşik PK (staj_id, yetkinlik_id).
+
+### Basvuru (çoktan çoğa ara tablo)
+| Alan | Tür | Kısıt | Açıklama |
+|---|---|---|---|
+| ogrenci_id | TAMSAYI | PK, FK → Ogrenci | Başvuran öğrenci |
+| staj_id | TAMSAYI | PK, FK → Staj | Başvurulan ilan |
+| durum | METIN | Z, CHECK ('Beklemede','Kabul','Red') | Firmanın kararı; varsayılan 'Beklemede' |
+| basvuru_tarihi | TARIH | Z | Başvuru günü |
+
+Bileşik PK (ogrenci_id, staj_id): bir öğrenci aynı ilana bir kez başvurur. Kabul sayısı ilanın kontenjanını aşamaz.
 
 ## 3. İlişkiler
 
@@ -111,8 +141,11 @@ Bileşik PK (staj_id, yetkinlik_id).
 | Firma – Staj | 1 : N | Bir firma birden çok staj açar |
 | Ogrenci – Kullanici | 1 : 0..1 | Öğrenci rolündeki hesap tek bir öğrenciye bağlı |
 | Firma – Kullanici | 1 : N | Bir firma temsilcisi hesabı tek firmaya bağlı; bir firmanın birden çok hesabı olabilir |
+| Danisman – Kullanici | 1 : 0..1 | Danışman rolündeki hesap tek bir danışmana bağlı |
+| Danisman – Ogrenci | 1 : N | Bir danışmanın birden çok öğrencisi olur; öğrencinin en fazla bir danışmanı vardır |
+| Ogrenci – Staj (başvuru) | N : M | Basvuru ara tablosuyla; `durum` ve `basvuru_tarihi` ilişki özellikleri |
 | Ogrenci – Yetkinlik | N : M | OgrenciYetkinlik ara tablosuyla; `seviye` ilişki özelliği |
-| Staj – Yetkinlik | N : M | StajYetkinlik ara tablosuyla; `min_seviye` ilişki özelliği |
+| Staj – Yetkinlik | N : M | StajYetkinlik ara tablosuyla; `min_seviye` ve `zorunlu` ilişki özellikleri |
 
 ## 4. Yetkinlik düzeyi ölçeği (karar: A, sayısal 1–5)
 

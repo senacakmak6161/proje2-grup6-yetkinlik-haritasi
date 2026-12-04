@@ -13,6 +13,8 @@ import {
 } from './auth.js';
 import { AppError, firmaRepo, stajRepo, yetkinlikRepo } from './repositories.js';
 import {
+  basvuruRepo,
+  danismanRepo,
   dashboardRepo,
   karsilastirmaRepo,
   ogrenciRepo,
@@ -21,8 +23,9 @@ import {
   stajFilterRepo,
   stajYetkinlikRepo,
 } from './extra-repositories.js';
-import { ValidationError } from './validate.js';
+import { ValidationError, optionalDate } from './validate.js';
 import {
+  renderBasvuruListPage,
   renderCvRehberiPage,
   renderErrorPage,
   renderFirmaDetail,
@@ -81,6 +84,15 @@ function requireRole(...allowedRoles) {
     }
     return next();
   };
+}
+
+// Danışman yalnızca kendisine bağlı öğrencileri görür; diğer roller için kapsam boştur.
+function danismanKapsami(user) {
+  return user?.rol === 'danisman' ? { danisman_id: user.danisman_id } : {};
+}
+
+function isOwnStudent(user, ogrenci) {
+  return user?.rol === 'danisman' && ogrenci && Number(ogrenci.danisman_id) === Number(user.danisman_id);
 }
 
 function collectYetkinlikFieldErrors(body) {
@@ -148,6 +160,25 @@ function collectStajFieldErrors(body) {
     errors.durum = "İlan durumu yalnızca 'Açık' veya 'Kapalı' olabilir.";
   }
   if (aciklama.length > 1000) errors.aciklama = 'Açıklama en fazla 1000 karakter olabilir.';
+
+  const tarihler = {};
+  for (const [key, label] of [
+    ['son_basvuru_tarihi', 'Son başvuru tarihi'],
+    ['baslangic_tarihi', 'Başlangıç tarihi'],
+    ['bitis_tarihi', 'Bitiş tarihi'],
+  ]) {
+    try {
+      tarihler[key] = optionalDate(body[key], label);
+    } catch (err) {
+      errors[key] = err.message;
+    }
+  }
+  if (tarihler.baslangic_tarihi && tarihler.bitis_tarihi && tarihler.bitis_tarihi < tarihler.baslangic_tarihi) {
+    errors.bitis_tarihi = 'Bitiş tarihi başlangıç tarihinden önce olamaz.';
+  }
+  if (body.kontenjan !== undefined && body.kontenjan !== '' && !parseIntInRange(body.kontenjan, 1, 1000)) {
+    errors.kontenjan = 'Kontenjan 1 ile 1000 arasında bir tam sayı olmalıdır (boş bırakılabilir).';
+  }
   return errors;
 }
 
@@ -271,8 +302,8 @@ export function createApp() {
       return res.redirect('/');
     }
     try {
-      const sektorler = await sektorRepo.list();
-      return res.send(renderRegisterPage({ sektorler }));
+      const [sektorler, danismanlar] = await Promise.all([sektorRepo.list(), danismanRepo.list()]);
+      return res.send(renderRegisterPage({ sektorler, danismanlar }));
     } catch (err) {
       return next(err);
     }
@@ -286,13 +317,14 @@ export function createApp() {
       return res.redirect(`/?mesaj=${mesaj}`);
     } catch (err) {
       if (err.status === 400 || err.status === 409) {
-        const sektorler = await sektorRepo.list();
+        const [sektorler, danismanlar] = await Promise.all([sektorRepo.list(), danismanRepo.list()]);
         return res.status(err.status).send(
           renderRegisterPage({
             values: req.body,
             errorMessage: err.message,
             errorList: err.errors || [],
             sektorler,
+            danismanlar,
           })
         );
       }
@@ -302,10 +334,19 @@ export function createApp() {
 
   app.use(requireAuth);
 
+  // Danışman kaydı olmayan eski bir danışman oturumu kapsam süzgecini atlayamasın.
+  app.use((req, res, next) => {
+    if (req.user.rol === 'danisman' && !req.user.danisman_id) {
+      destroySession(req, res);
+      return res.redirect(`/giris?hata=${encodeURIComponent('Oturumunuzun süresi doldu, lütfen yeniden giriş yapın.')}`);
+    }
+    return next();
+  });
+
   app.get('/', async (req, res, next) => {
     try {
       const [ogrenciler, yetkinlikler, sektorler, firmalar, stajlar, topYetkinlikler] = await Promise.all([
-        dashboardRepo.listOgrenciFiltered(),
+        dashboardRepo.listOgrenciFiltered(danismanKapsami(req.user)),
         yetkinlikRepo.list(),
         sektorRepo.list(),
         firmaRepo.list(),
@@ -348,7 +389,7 @@ export function createApp() {
         q: typeof req.query.q === 'string' ? req.query.q.trim() : '',
         sinif: sinifVal ? String(sinifVal) : '',
       };
-      const items = await dashboardRepo.listOgrenciFiltered(filters);
+      const items = await dashboardRepo.listOgrenciFiltered({ ...filters, ...danismanKapsami(req.user) });
       const { successMessage, errorMessage } = extractFlash(req);
       res.send(renderOgrenciList({ items, filters, user: req.user, successMessage, errorMessage }));
     } catch (err) {
@@ -374,9 +415,13 @@ export function createApp() {
           renderErrorPage({ status: 404, title: 'Öğrenci Bulunamadı', message: 'Öğrenci kaydı bulunamadı.', user: req.user })
         );
       }
-      const [yetkinlikler, tumYetkinlikler] = await Promise.all([
+      if (req.user.rol === 'danisman' && !isOwnStudent(req.user, ogrenci)) {
+        return sendForbidden(res, req.user, 'Yalnızca danışmanı olduğunuz öğrencilerin profilini görüntüleyebilirsiniz.');
+      }
+      const [yetkinlikler, tumYetkinlikler, basvurular] = await Promise.all([
         ogrenciRepo.listYetkinlikler(ogrenci.ogrenci_id),
         yetkinlikRepo.list(),
+        basvuruRepo.list({ ogrenci_id: ogrenci.ogrenci_id }),
       ]);
       const { successMessage, errorMessage } = extractFlash(req);
       return res.send(
@@ -384,6 +429,7 @@ export function createApp() {
           ogrenci,
           yetkinlikler,
           tumYetkinlikler,
+          basvurular,
           user: req.user,
           successMessage,
           errorMessage,
@@ -400,13 +446,13 @@ export function createApp() {
       if (!targetId || Number(req.user.ogrenci_id) !== targetId) {
         return sendForbidden(res, req.user, 'Başka bir öğrencinin profilini düzenleme yetkiniz yok.');
       }
-      const item = await ogrenciRepo.getById(targetId);
+      const [item, danismanlar] = await Promise.all([ogrenciRepo.getById(targetId), danismanRepo.list()]);
       if (!item) {
         return res.status(404).send(
           renderErrorPage({ status: 404, title: 'Öğrenci Bulunamadı', message: 'Öğrenci kaydı bulunamadı.', user: req.user })
         );
       }
-      return res.send(renderOgrenciForm({ mode: 'edit', id: item.ogrenci_id, values: item, user: req.user }));
+      return res.send(renderOgrenciForm({ mode: 'edit', id: item.ogrenci_id, values: item, danismanlar, user: req.user }));
     } catch (err) {
       return next(err);
     }
@@ -423,14 +469,20 @@ export function createApp() {
       eposta: req.body.eposta || '',
       bolum: req.body.bolum || '',
       sinif: req.body.sinif || '',
+      danisman_id: req.body.danisman_id || '',
     };
     const fieldErrors = collectOgrenciFieldErrors(req.body);
+    if (values.danisman_id && !parsePositiveInt(values.danisman_id)) {
+      fieldErrors.danisman_id = 'Geçerli bir danışman seçin.';
+    }
+    const danismanlar = await danismanRepo.list().catch(() => []);
     if (Object.keys(fieldErrors).length > 0) {
       return res.status(400).send(
         renderOgrenciForm({
           mode: 'edit',
           id: targetId,
           values,
+          danismanlar,
           fieldErrors,
           errorMessage: 'Öğrenci bilgileri eksik veya hatalı. Lütfen kontrol edin.',
           user: req.user,
@@ -451,11 +503,15 @@ export function createApp() {
         if (err.code === 'DUPLICATE_RECORD') {
           extraErrors.eposta = 'Bu e-posta adresi başka bir öğrenciye ait.';
         }
+        if (err.code === 'FOREIGN_KEY_CONFLICT') {
+          extraErrors.danisman_id = 'Seçilen danışman bulunamadı.';
+        }
         return res.status(getHttpStatus(err)).send(
           renderOgrenciForm({
             mode: 'edit',
             id: targetId,
             values,
+            danismanlar,
             fieldErrors: extraErrors,
             errorMessage: err.message,
             user: req.user,
@@ -954,6 +1010,10 @@ export function createApp() {
       baslik: req.body.baslik || '',
       durum: req.body.durum || '',
       aciklama: req.body.aciklama || '',
+      son_basvuru_tarihi: req.body.son_basvuru_tarihi || '',
+      baslangic_tarihi: req.body.baslangic_tarihi || '',
+      bitis_tarihi: req.body.bitis_tarihi || '',
+      kontenjan: req.body.kontenjan || '',
     };
     const fieldErrors = collectStajFieldErrors(values);
 
@@ -977,6 +1037,10 @@ export function createApp() {
         baslik: values.baslik,
         durum: values.durum,
         aciklama: values.aciklama,
+        son_basvuru_tarihi: values.son_basvuru_tarihi,
+        baslangic_tarihi: values.baslangic_tarihi,
+        bitis_tarihi: values.bitis_tarihi,
+        kontenjan: values.kontenjan,
       });
       return res.redirect(`/stajlar/${created.staj_id}?mesaj=${encodeURIComponent(`"${created.baslik}" staj pozisyonu oluşturuldu.`)}`);
     } catch (err) {
@@ -1004,13 +1068,22 @@ export function createApp() {
           renderErrorPage({ status: 404, title: 'Staj Pozisyonu Bulunamadı', message: 'Staj pozisyonu bulunamadı.', user: req.user })
         );
       }
-      const canSeeCandidates =
-        req.user.rol === 'danisman' ||
-        (req.user.rol === 'firma' && Number(req.user.firma_id) === Number(staj.firma_id));
-      const [yetkinlikler, tumYetkinlikler, matchingStudents] = await Promise.all([
+      const isOwnerFirma = req.user.rol === 'firma' && Number(req.user.firma_id) === Number(staj.firma_id);
+      const canSeeCandidates = req.user.rol === 'danisman' || isOwnerFirma;
+      // Başvuru listesi: ilan sahibi firma tümünü, danışman yalnızca kendi öğrencilerininkini görür.
+      const basvuruKapsami = isOwnerFirma
+        ? { staj_id: staj.staj_id }
+        : req.user.rol === 'danisman'
+          ? { staj_id: staj.staj_id, danisman_id: req.user.danisman_id }
+          : null;
+      const [yetkinlikler, tumYetkinlikler, matchingStudents, basvurular, benimBasvurum] = await Promise.all([
         stajYetkinlikRepo.listByStaj(staj.staj_id),
         yetkinlikRepo.list(),
-        canSeeCandidates ? dashboardRepo.getStajMatchingStudents(staj.staj_id) : Promise.resolve([]),
+        canSeeCandidates
+          ? dashboardRepo.getStajMatchingStudents(staj.staj_id, danismanKapsami(req.user))
+          : Promise.resolve([]),
+        basvuruKapsami ? basvuruRepo.list(basvuruKapsami) : Promise.resolve([]),
+        req.user.rol === 'ogrenci' ? basvuruRepo.get(req.user.ogrenci_id, staj.staj_id) : Promise.resolve(null),
       ]);
       const { successMessage, errorMessage } = extractFlash(req);
       return res.send(
@@ -1019,6 +1092,8 @@ export function createApp() {
           yetkinlikler,
           tumYetkinlikler,
           matchingStudents,
+          basvurular,
+          benimBasvurum,
           user: req.user,
           successMessage,
           errorMessage,
@@ -1053,6 +1128,7 @@ export function createApp() {
           id: item.staj_id,
           values: item,
           firmalar: ownFirma ? [ownFirma] : [],
+          errorMessage: extractFlash(req).errorMessage,
           user: req.user,
         })
       );
@@ -1079,6 +1155,10 @@ export function createApp() {
         baslik: req.body.baslik || '',
         durum: req.body.durum || '',
         aciklama: req.body.aciklama || '',
+        son_basvuru_tarihi: req.body.son_basvuru_tarihi || '',
+        baslangic_tarihi: req.body.baslangic_tarihi || '',
+        bitis_tarihi: req.body.bitis_tarihi || '',
+        kontenjan: req.body.kontenjan || '',
       };
       const fieldErrors = collectStajFieldErrors(values);
       const ownFirma = await firmaRepo.getById(req.user.firma_id);
@@ -1101,9 +1181,16 @@ export function createApp() {
         baslik: values.baslik,
         durum: values.durum,
         aciklama: values.aciklama,
+        son_basvuru_tarihi: values.son_basvuru_tarihi,
+        baslangic_tarihi: values.baslangic_tarihi,
+        bitis_tarihi: values.bitis_tarihi,
+        kontenjan: values.kontenjan,
       });
-      return res.redirect(`/stajlar?mesaj=${encodeURIComponent(`"${updated.baslik}" staj pozisyonu güncellendi.`)}`);
+      return res.redirect(`/stajlar/${updated.staj_id}?mesaj=${encodeURIComponent(`"${updated.baslik}" staj pozisyonu güncellendi.`)}`);
     } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`/stajlar/${req.params.id}/duzenle?hata=${encodeURIComponent(err.message)}`);
+      }
       return next(err);
     }
   });
@@ -1150,7 +1237,7 @@ export function createApp() {
       if (!minSeviye) {
         return res.redirect(`/stajlar/${existing.staj_id}?hata=${encodeURIComponent('Minimum seviye 1 ile 5 arasında olmalıdır.')}`);
       }
-      await stajYetkinlikRepo.add(existing.staj_id, yetkinlikId, minSeviye);
+      await stajYetkinlikRepo.add(existing.staj_id, yetkinlikId, minSeviye, req.body.zorunlu !== 'hayir');
       return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Gerekli yetkinlik staj pozisyonuna eklendi.')}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
@@ -1185,8 +1272,8 @@ export function createApp() {
       if (!minSeviye) {
         return res.redirect(`/stajlar/${existing.staj_id}?hata=${encodeURIComponent('Minimum seviye 1 ile 5 arasında olmalıdır.')}`);
       }
-      await stajYetkinlikRepo.update(existing.staj_id, req.params.yetkinlikId, minSeviye);
-      return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Minimum yetkinlik seviyesi güncellendi.')}`);
+      await stajYetkinlikRepo.update(existing.staj_id, req.params.yetkinlikId, minSeviye, req.body.zorunlu !== 'hayir');
+      return res.redirect(`/stajlar/${existing.staj_id}?mesaj=${encodeURIComponent('Yetkinlik şartı güncellendi.')}`);
     } catch (err) {
       if (err instanceof ValidationError || err instanceof AppError) {
         return res.redirect(`/stajlar/${stajId}?hata=${encodeURIComponent(err.message)}`);
@@ -1225,7 +1312,7 @@ export function createApp() {
   app.get('/karsilastirma', requireRole('ogrenci', 'danisman'), async (req, res, next) => {
     try {
       const [ogrenciler, stajlar] = await Promise.all([
-        req.user.rol === 'danisman' ? ogrenciRepo.list() : Promise.resolve([]),
+        req.user.rol === 'danisman' ? ogrenciRepo.list(danismanKapsami(req.user)) : Promise.resolve([]),
         stajRepo.list(),
       ]);
 
@@ -1240,7 +1327,11 @@ export function createApp() {
       let result = null;
       let errorMessage = '';
 
-      if (selectedOgrenciId && selectedStajId) {
+      const danismaninOgrencisi =
+        req.user.rol !== 'danisman' || ogrenciler.some((o) => String(o.ogrenci_id) === selectedOgrenciId);
+      if (selectedOgrenciId && !danismaninOgrencisi) {
+        errorMessage = 'Yalnızca danışmanı olduğunuz öğrencileri karşılaştırabilirsiniz.';
+      } else if (selectedOgrenciId && selectedStajId) {
         try {
           result = await karsilastirmaRepo.compare(selectedOgrenciId, selectedStajId);
         } catch (err) {
@@ -1311,6 +1402,7 @@ export function createApp() {
         raporRepo.ogrenciYetkinlikBosluklari({
           sektor_id: filters.sektor_id || undefined,
           staj_id: filters.staj_id || undefined,
+          ...danismanKapsami(req.user),
         }),
       ]);
 
@@ -1338,7 +1430,7 @@ export function createApp() {
 
       const [talepRaporu, boslukRaporu] = await Promise.all([
         raporRepo.enCokTalepEdilenYetkinlikler({ sektor_id }),
-        raporRepo.ogrenciYetkinlikBosluklari({ sektor_id, staj_id }),
+        raporRepo.ogrenciYetkinlikBosluklari({ sektor_id, staj_id, ...danismanKapsami(req.user) }),
       ]);
 
       const esc = (v) => {
@@ -1364,6 +1456,71 @@ export function createApp() {
       res.send(`\uFEFF${lines.join('\r\n')}`);
     } catch (err) {
       next(err);
+    }
+  });
+
+  app.get('/basvurular', async (req, res, next) => {
+    try {
+      const kapsam =
+        req.user.rol === 'ogrenci'
+          ? { ogrenci_id: req.user.ogrenci_id }
+          : req.user.rol === 'firma'
+            ? { firma_id: req.user.firma_id }
+            : { danisman_id: req.user.danisman_id };
+      const items = await basvuruRepo.list(kapsam);
+      const { successMessage, errorMessage } = extractFlash(req);
+      res.send(renderBasvuruListPage({ items, user: req.user, successMessage, errorMessage }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/basvur', requireRole('ogrenci'), async (req, res, next) => {
+    const stajId = parsePositiveInt(req.params.id);
+    if (!stajId) return res.redirect('/stajlar');
+    try {
+      await basvuruRepo.create(req.user.ogrenci_id, stajId);
+      return res.redirect(`/stajlar/${stajId}?mesaj=${encodeURIComponent('Başvurunuz alındı. Durumunu Başvurularım sayfasından izleyebilirsiniz.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`/stajlar/${stajId}?hata=${encodeURIComponent(err.message)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/basvuru/geri-cek', requireRole('ogrenci'), async (req, res, next) => {
+    const stajId = parsePositiveInt(req.params.id);
+    if (!stajId) return res.redirect('/basvurular');
+    const donus = req.body.donus === 'liste' ? '/basvurular' : `/stajlar/${stajId}`;
+    try {
+      await basvuruRepo.withdraw(req.user.ogrenci_id, stajId);
+      return res.redirect(`${donus}?mesaj=${encodeURIComponent('Başvurunuz geri çekildi.')}`);
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`${donus}?hata=${encodeURIComponent(err.message)}`);
+      }
+      return next(err);
+    }
+  });
+
+  app.post('/stajlar/:id/basvurular/:ogrenciId/durum', requireRole('firma'), async (req, res, next) => {
+    const stajId = parsePositiveInt(req.params.id);
+    const ogrenciId = parsePositiveInt(req.params.ogrenciId);
+    if (!stajId || !ogrenciId) return res.redirect('/basvurular');
+    const donus = req.body.donus === 'liste' ? '/basvurular' : `/stajlar/${stajId}`;
+    try {
+      const durum = typeof req.body.durum === 'string' ? req.body.durum : '';
+      await basvuruRepo.setDurum(ogrenciId, stajId, durum, req.user.firma_id);
+      return res.redirect(`${donus}?mesaj=${encodeURIComponent(`Başvuru durumu "${durum}" olarak güncellendi.`)}`);
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'FORBIDDEN') {
+        return sendForbidden(res, req.user, err.message);
+      }
+      if (err instanceof ValidationError || err instanceof AppError) {
+        return res.redirect(`${donus}?hata=${encodeURIComponent(err.message)}`);
+      }
+      return next(err);
     }
   });
 

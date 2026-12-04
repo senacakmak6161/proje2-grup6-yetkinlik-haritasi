@@ -26,9 +26,9 @@ Projenin asıl odağı arayüzden çok **veri modelidir**: doğru varlıklar ve 
 
 | Rol | Ne yapar? |
 |---|---|
-| 🧑‍🎓 **Öğrenci** | Kendi yetkinliklerini ve seviyelerini yönetir, staj pozisyonlarıyla karşılaştırır |
-| 🧑‍🏫 **Danışman** | Yetkinlik sözlüğünü ve sektörleri yönetir, öğrenci–yetkinlik boşluklarını ve talep raporlarını inceler |
-| 🏢 **Firma temsilcisi** | Firmasını ve staj pozisyonlarını, gereken yetkinlik ve minimum seviyeleriyle birlikte tanımlar |
+| 🧑‍🎓 **Öğrenci** | Kendi yetkinliklerini ve seviyelerini yönetir, staj pozisyonlarıyla karşılaştırır, ilanlara başvurur ve danışmanını seçer |
+| 🧑‍🏫 **Danışman** | Yetkinlik sözlüğünü ve sektörleri yönetir; **yalnızca kendi öğrencilerinin** profillerini, başvurularını ve yetkinlik boşluklarını izler |
+| 🏢 **Firma temsilcisi** | Firmasını ve staj pozisyonlarını (tarih, kontenjan, zorunlu/tercih yetkinlikler) tanımlar, gelen başvuruları kabul/red eder |
 
 Tüm roller tek bir giriş sayfasını kullanır; ekranlar ve yetkiler hesabın rolüne göre belirlenir. Yeni hesaplar **Kayıt Ol** sayfasından açılır; danışman hesabı açmak için davet kodu gerekir.
 
@@ -43,15 +43,17 @@ Ayrıntılı kabul kriterleri [`docs/02-gereksinimler.md`](docs/02-gereksinimler
 | FR-03 | Öğrenciye seviyeli yetkinlik atama | ✅ |
 | FR-04 | Firma profili yönetimi ve firma detay sayfası | ✅ |
 | FR-05 | Sektör tanımları | ✅ |
-| FR-06 | Staj/pozisyon yönetimi | ✅ |
-| FR-07 | Pozisyon için gerekli yetkinlik ve minimum seviye tanımlama | ✅ |
+| FR-06 | Staj/pozisyon yönetimi (son başvuru tarihi, staj dönemi, kontenjan) | ✅ |
+| FR-07 | Pozisyon için gerekli yetkinlik, minimum seviye ve zorunlu/tercih tanımlama | ✅ |
 | FR-08 | Öğrenci–pozisyon yetkinlik karşılaştırması (karşılanan / eksik) | ✅ |
 | FR-09 | Teknoloji, sektör, firma, düzey ve duruma göre staj filtreleme | ✅ |
 | FR-10 | Rapor: en çok talep edilen yetkinlikler | ✅ |
 | FR-11 | Rapor: öğrenci–yetkinlik boşlukları (CSV olarak indirilebilir) | ✅ |
 | FR-12 | Öğrenci yetkinlik profili özeti | ✅ |
 | FR-13 | Giriş / çıkış / kayıt ve parola değiştirme | ✅ |
-| FR-14 | Rol bazlı yetkilendirme | ✅ |
+| FR-14 | Rol bazlı yetkilendirme (danışman yalnızca kendi öğrencilerini görür) | ✅ |
+| FR-15 | Staj başvurusu: başvur, geri çek, kabul/red (kontenjan sınırıyla) | ✅ |
+| FR-16 | Öğrenci–danışman eşleşmesi ve firma temsilcisi adı | ✅ |
 
 Gereksinim listesinin dışında eklenen özellikler:
 
@@ -73,11 +75,13 @@ flowchart LR
     E --> F
 ```
 
+Her şart **zorunlu** ya da **tercih sebebi** olarak işaretlenir. Zorunlu şartlardan biri eksikse sonuçta ayrıca belirtilir; yalnızca tercih eksikleri varsa öğrenci "zorunlu şartları karşılıyor" sayılır.
+
 Yetkinlik düzeyi **1–5** arası sayısal olarak saklanır (arayüzde 1–2 Başlangıç, 3 Orta, 4–5 İleri olarak gösterilebilir).
 
 ## 🗄️ Veri modeli
 
-9 tablo; üç çoktan çoğa ilişki ara tablolarla kurulur (`FIRMA_SEKTOR`, `OGRENCI_YETKINLIK`, `STAJ_YETKINLIK`). Bir firma birden fazla sektörde faaliyet gösterebilir.
+11 tablo; dört çoktan çoğa ilişki ara tablolarla kurulur (`FIRMA_SEKTOR`, `OGRENCI_YETKINLIK`, `STAJ_YETKINLIK`, `BASVURU`). Bir firma birden fazla sektörde faaliyet gösterebilir; her öğrencinin en fazla bir danışmanı vardır.
 
 ```mermaid
 erDiagram
@@ -85,7 +89,11 @@ erDiagram
     FIRMA_SEKTOR }o--|| SEKTOR : "sektoru"
     FIRMA |o--o{ KULLANICI : "temsilci hesabi"
     OGRENCI |o--o| KULLANICI : "hesabi"
+    DANISMAN |o--o| KULLANICI : "hesabi"
+    DANISMAN |o--o{ OGRENCI : "danismanlik eder"
     FIRMA ||--o{ STAJ : "acar"
+    OGRENCI ||--o{ BASVURU : "basvurur"
+    BASVURU }o--|| STAJ : "ilana"
     OGRENCI ||--o{ OGRENCI_YETKINLIK : "sahiptir"
     OGRENCI_YETKINLIK }o--|| YETKINLIK : "seviyesi tutulur"
     STAJ ||--o{ STAJ_YETKINLIK : "ister"
@@ -93,19 +101,32 @@ erDiagram
 
     KULLANICI {
         int kullanici_id PK
-        string eposta UK
-        string parola_ozeti
-        string rol
-        int ogrenci_id FK
-        int firma_id FK
+        string eposta UK "NOT NULL"
+        string parola_ozeti "NOT NULL"
+        string rol "CHECK ogrenci/danisman/firma"
+        int ogrenci_id FK, UK "rol=ogrenci ise dolu"
+        int firma_id FK "rol=firma ise dolu"
+        int danisman_id FK, UK "rol=danisman ise dolu"
+        string ad_soyad "rol=firma ise dolu (temsilci)"
+    }
+    DANISMAN {
+        int danisman_id PK
+        string ad "NOT NULL"
+        string soyad "NOT NULL"
+        string eposta UK "NOT NULL"
+        string unvan
+        string bolum "NOT NULL"
     }
     SEKTOR {
         int sektor_id PK
-        string ad UK
+        string ad UK "NOT NULL"
+        string aciklama
     }
     FIRMA {
         int firma_id PK
-        string ad UK
+        string ad UK "NOT NULL"
+        string sehir
+        string web_sitesi
     }
     FIRMA_SEKTOR {
         int firma_id PK, FK
@@ -113,30 +134,46 @@ erDiagram
     }
     STAJ {
         int staj_id PK
-        int firma_id FK
-        string baslik
-        string durum
+        int firma_id FK "NOT NULL"
+        string baslik "NOT NULL"
+        string aciklama
+        string durum "NOT NULL, CHECK Acik/Kapali"
+        date son_basvuru_tarihi
+        date baslangic_tarihi
+        date bitis_tarihi "CHECK bitis >= baslangic"
+        int kontenjan "CHECK > 0"
+    }
+    BASVURU {
+        int ogrenci_id PK, FK
+        int staj_id PK, FK
+        string durum "NOT NULL, CHECK Beklemede/Kabul/Red"
+        date basvuru_tarihi "NOT NULL"
     }
     YETKINLIK {
         int yetkinlik_id PK
-        string ad UK
-        string kategori
+        string ad UK "NOT NULL"
+        string kategori "NOT NULL"
+        string aciklama
     }
     OGRENCI {
         int ogrenci_id PK
-        string ad
-        string soyad
-        string eposta UK
+        string ad "NOT NULL"
+        string soyad "NOT NULL"
+        string eposta UK "NOT NULL"
+        string bolum "NOT NULL"
+        int sinif "NOT NULL, CHECK 1-4"
+        int danisman_id FK "NULL olabilir"
     }
     OGRENCI_YETKINLIK {
         int ogrenci_id PK, FK
         int yetkinlik_id PK, FK
-        int seviye
+        int seviye "NOT NULL, CHECK 1-5"
     }
     STAJ_YETKINLIK {
         int staj_id PK, FK
         int yetkinlik_id PK, FK
-        int min_seviye
+        int min_seviye "NOT NULL, CHECK 1-5"
+        bool zorunlu "NOT NULL, varsayilan TRUE"
     }
 ```
 
@@ -147,16 +184,19 @@ Tam alan listesi ve kısıtlar için: [`docs/03-veri-sozlugu.md`](docs/03-veri-s
 | İşlem | Öğrenci | Danışman | Firma temsilcisi |
 |---|:---:|:---:|:---:|
 | Kendi öğrenci profilini/yetkinliklerini yönetme | ✅ | ❌ | ❌ |
-| Öğrenci profillerini ve yetkinliklerini görme | Sadece kendi | ✅ Tümü | ❌ |
+| Öğrenci profillerini ve yetkinliklerini görme | Sadece kendi | Sadece kendi öğrencileri | ❌ |
 | Yetkinlik sözlüğünü yönetme | ❌ (görür) | ✅ | ❌ (görür) |
 | Sektör tanımlarını yönetme | ❌ | ✅ | ❌ |
 | Firma listesini ve firma detaylarını görme | ✅ (salt okunur) | ✅ | ✅ |
 | Kendi firma profilini ve stajlarını yönetme | ❌ | ❌ | ✅ Sadece kendi firması |
 | Stajları listeleme ve filtreleme | ✅ | ✅ | ✅ |
-| Staja uygun adayları görme | ❌ | ✅ | ✅ Sadece kendi stajları |
-| Yetkinlik karşılaştırması (FR-08) | ✅ Kendi | ✅ Seçilen öğrenci | ❌ |
+| Staja uygun adayları görme | ❌ | Kendi öğrencileri arasından | ✅ Sadece kendi stajları |
+| Staj ilanına başvurma / geri çekme (FR-15) | ✅ Kendi | ❌ | ❌ |
+| Başvuruları görme (FR-15) | Sadece kendi | Kendi öğrencilerinin | Kendi ilanlarına gelenler |
+| Başvuruyu kabul/red etme (FR-15) | ❌ | ❌ | ✅ Kontenjan sınırıyla |
+| Yetkinlik karşılaştırması (FR-08) | ✅ Kendi | ✅ Kendi öğrencilerinden biri | ❌ |
 | CV rehberi | ✅ | ❌ | ❌ |
-| Raporlar ve CSV indirme (FR-10, FR-11) | ❌ | ✅ | ❌ |
+| Raporlar ve CSV indirme (FR-10, FR-11) | ❌ | ✅ (boşluk raporu kendi öğrencileriyle) | ❌ |
 | Kendi parolasını değiştirme | ✅ | ✅ | ✅ |
 
 Yetkiler sunucu tarafında her istek için hesabın rolüne göre denetlenir.
@@ -236,7 +276,7 @@ psql -U postgres -d proje2 -v ON_ERROR_STOP=1 -f db/seed.sql
 
 `seed.sql` boş tablolar için yazılmıştır. Yukarıdaki komutlar veri tabanını önce silip baştan kurar; `git pull` sonrası `schema.sql` veya `seed.sql` değiştiyse aynı adımları tekrarlayın.
 
-Kurulumdan sonra beklenen kayıt sayıları: 5 sektör, 6 firma, 8 firma–sektör eşleşmesi, 8 staj, 8 öğrenci, 10 yetkinlik, 14 kullanıcı hesabı.
+Kurulumdan sonra beklenen kayıt sayıları: 5 sektör, 6 firma, 8 firma–sektör eşleşmesi, 8 staj, 2 danışman, 8 öğrenci, 10 yetkinlik, 7 başvuru, 15 kullanıcı hesabı.
 
 ### Web uygulamasını çalıştırma
 
@@ -256,7 +296,7 @@ Uygulama varsayılan olarak `http://localhost:3000` adresinde çalışır. Durdu
 | Rol | E-posta |
 |---|---|
 | Öğrenci | `kerem.aydin@okul.example` (diğer öğrenciler: `ad.soyad@okul.example`) |
-| Danışman | `danisman@okul.example` |
+| Danışman | `danisman@okul.example` (Kerem, Zeynep, Mert, Elif, Burak) · `danisman2@okul.example` (Selin, Emre, Defne) |
 | Firma temsilcisi | `temsilci1@kurgu-yazilim.example` |
 
 Kayıt sayfasından danışman hesabı açmak için doğrulama kodu gerekir; yerel testler için varsayılan kod `DANISMAN-2026` şeklindedir (kayıt sayfasında gösterilmez).

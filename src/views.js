@@ -33,6 +33,33 @@ function renderSektorTags(names) {
   return list.map((ad) => `<span class="tag">${escapeHtml(ad)}</span>`).join(' ');
 }
 
+// 'YYYY-AA-GG' → 'GG.AA.YYYY'; boşsa tire döner.
+function formatTarih(val) {
+  if (!val) return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(val));
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : String(val);
+}
+
+function renderZorunluTag(zorunlu) {
+  return zorunlu
+    ? '<span class="tag tag-zorunlu">Zorunlu</span>'
+    : '<span class="tag tag-tercih">Tercih</span>';
+}
+
+function renderBasvuruDurum(durum) {
+  const cls = durum === 'Kabul' ? 'durum-kabul' : durum === 'Red' ? 'durum-red' : 'durum-beklemede';
+  return `<span class="durum-rozet ${cls}">${escapeHtml(durum)}</span>`;
+}
+
+function renderDanismanOptions(danismanlar = [], selected = '') {
+  return danismanlar
+    .map(
+      (d) =>
+        `<option value="${escapeHtml(d.danisman_id)}" ${String(selected) === String(d.danisman_id) ? 'selected' : ''}>${escapeHtml([d.unvan, d.ad, d.soyad].filter(Boolean).join(' '))} · ${escapeHtml(d.bolum)}</option>`
+    )
+    .join('');
+}
+
 export function escapeHtml(value) {
   if (value === null || value === undefined) return '';
   return String(value)
@@ -144,6 +171,7 @@ function getNavGroupsForUser(user) {
           { key: 'stajlar', href: '/stajlar', label: 'Staj İlanları' },
           { key: 'firmalar', href: '/firmalar', label: 'Firmalar' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
+          { key: 'basvurular', href: '/basvurular', label: 'Başvurularım' },
           { key: 'karsilastirma', href: '/karsilastirma', label: 'Yetkinlik Karşılaştır' },
           { key: 'cv', href: '/cv-rehberi', label: 'CV Rehberi' },
         ],
@@ -163,6 +191,7 @@ function getNavGroupsForUser(user) {
         label: 'İlanlar',
         items: [
           { key: 'stajlar', href: '/stajlar', label: 'Staj İlanları' },
+          { key: 'basvurular', href: '/basvurular', label: 'Gelen Başvurular' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
         ],
       },
@@ -176,7 +205,8 @@ function getNavGroupsForUser(user) {
     {
       label: 'Veri Yönetimi',
       items: [
-        { key: 'ogrenciler', href: '/ogrenciler', label: 'Öğrenciler' },
+        { key: 'ogrenciler', href: '/ogrenciler', label: 'Öğrencilerim' },
+        { key: 'basvurular', href: '/basvurular', label: 'Başvurular' },
         { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlikler' },
         { key: 'sektorler', href: '/sektorler', label: 'Sektörler' },
         { key: 'firmalar', href: '/firmalar', label: 'Firmalar' },
@@ -203,6 +233,7 @@ function renderNavIcon(key) {
     stajlar: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
     karsilastirma: '<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/>',
     raporlar: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+    basvurular: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     cv: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
   };
   const body = icons[key] || '<circle cx="12" cy="12" r="4"/>';
@@ -246,7 +277,7 @@ export function renderLayout({
           <span class="avatar">${escapeHtml(getInitials(user.displayName))}</span>
           <div style="min-width:0;">
             <div class="user-name">${escapeHtml(user.displayName)}</div>
-            ${user.displayName !== roleText ? `<div class="user-role">${escapeHtml(roleText)}</div>` : ''}
+            ${user.displayName !== roleText ? `<div class="user-role">${escapeHtml(user.rol === 'firma' && user.firma_ad ? `${roleText} · ${user.firma_ad}` : roleText)}</div>` : ''}
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:2px;flex-shrink:0;">
@@ -457,7 +488,7 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
 </html>`;
 }
 
-export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [] }) {
+export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [], danismanlar = [] }) {
   const rol = ['ogrenci', 'firma', 'danisman'].includes(values.rol) ? values.rol : 'ogrenci';
   const sektorSecimi = renderSektorCheckboxes(sektorler, values);
 
@@ -487,7 +518,7 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
           <div>Firma · Firma profili ve staj ilanı yönetimi</div>
         </div>
         <div class="demo-row">
-          <div>Danışman · Yetkinlik sözlüğü, sektörler ve raporlar</div>
+          <div>Danışman · Kendi öğrencileri, başvuruları ve raporlar</div>
         </div>
       </div>
     </aside>
@@ -539,9 +570,21 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
                 </select>
               </div>
             </div>
+            <div class="form-group">
+              <label for="danisman_id" class="form-label">Danışman</label>
+              <select id="danisman_id" name="danisman_id" class="form-control">
+                <option value="">Henüz belli değil</option>
+                ${renderDanismanOptions(danismanlar, values.danisman_id)}
+              </select>
+              <div class="form-hint">Danışmanınız staj başvurularınızı ve yetkinlik gelişiminizi izleyebilir.</div>
+            </div>
           </div>
 
           <div id="fields-firma" style="${rol === 'firma' ? '' : 'display:none;'}">
+            <div class="form-group">
+              <label for="temsilci_ad_soyad" class="form-label">Temsilci Adı Soyadı <span class="req">*</span></label>
+              <input type="text" id="temsilci_ad_soyad" name="temsilci_ad_soyad" maxlength="150" value="${escapeHtml(values.temsilci_ad_soyad)}" placeholder="Hesabı kullanacak kişi" class="form-control" />
+            </div>
             <div class="form-group">
               <label for="firma_ad" class="form-label">Firma Adı <span class="req">*</span></label>
               <input type="text" id="firma_ad" name="firma_ad" value="${escapeHtml(values.firma_ad)}" placeholder="Örnek Teknoloji A.Ş." class="form-control" />
@@ -564,6 +607,26 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
           </div>
 
           <div id="fields-danisman" style="${rol === 'danisman' ? '' : 'display:none;'}">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="d_ad" class="form-label">Ad <span class="req">*</span></label>
+                <input type="text" id="d_ad" name="d_ad" maxlength="100" value="${escapeHtml(values.d_ad)}" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label for="d_soyad" class="form-label">Soyad <span class="req">*</span></label>
+                <input type="text" id="d_soyad" name="d_soyad" maxlength="100" value="${escapeHtml(values.d_soyad)}" class="form-control" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="d_unvan" class="form-label">Unvan</label>
+                <input type="text" id="d_unvan" name="d_unvan" maxlength="50" value="${escapeHtml(values.d_unvan)}" placeholder="Dr. Öğr. Üyesi" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label for="d_bolum" class="form-label">Bölüm <span class="req">*</span></label>
+                <input type="text" id="d_bolum" name="d_bolum" maxlength="150" value="${escapeHtml(values.d_bolum)}" placeholder="Yazılım Geliştirme" class="form-control" />
+              </div>
+            </div>
             <div class="form-group">
               <label for="danisman_kodu" class="form-label">Akademisyen Doğrulama Kodu <span class="req">*</span></label>
               <input type="text" id="danisman_kodu" name="danisman_kodu" value="${escapeHtml(values.danisman_kodu)}" placeholder="Bölüm başkanlığı yetki kodu" class="form-control" />
@@ -1228,7 +1291,7 @@ export function renderFirmaList({ items, user, successMessage, errorMessage }) {
 }
 
 export function renderFirmaDetail({ detail, user }) {
-  const { firma, stajlar, yetkinlikler } = detail;
+  const { firma, stajlar, yetkinlikler, temsilciler = [] } = detail;
   const isOwnFirma = user?.rol === 'firma' && Number(user.firma_id) === Number(firma.firma_id);
   const openCount = stajlar.filter((s) => s.durum === 'Açık').length;
 
@@ -1263,7 +1326,8 @@ export function renderFirmaDetail({ detail, user }) {
               ${s.aciklama ? `<div class="text-muted" style="font-size:12px;">${escapeHtml(s.aciklama)}</div>` : ''}
             </td>
             <td style="font-size:12.5px;">${s.yetkinlik_ozeti ? escapeHtml(s.yetkinlik_ozeti) : '<span class="text-muted">—</span>'}</td>
-            <td><span class="status-dot ${s.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(s.durum)}</span></td>
+            <td><span class="status-dot ${s.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(s.durum)}</span>
+              ${s.son_basvuru_tarihi ? `<div class="text-muted" style="font-size:11.5px;">Son başvuru: ${formatTarih(s.son_basvuru_tarihi)}</div>` : ''}</td>
             <td style="text-align:right;">
               <div class="row-actions" style="justify-content:flex-end;">
                 <a href="/stajlar/${escapeHtml(s.staj_id)}">Detay</a>
@@ -1304,6 +1368,7 @@ export function renderFirmaDetail({ detail, user }) {
             }</td></tr>
             <tr><th>Şehir</th><td>${firma.sehir ? escapeHtml(firma.sehir) : '<span class="text-muted">Belirtilmemiş</span>'}</td></tr>
             <tr><th>Web Sitesi</th><td>${firma.web_sitesi ? `<code>${escapeHtml(firma.web_sitesi)}</code>` : '<span class="text-muted">Belirtilmemiş</span>'}</td></tr>
+            <tr><th>Temsilciler</th><td>${temsilciler.length ? temsilciler.map((t) => escapeHtml(t)).join(', ') : '<span class="text-muted">Kayıtlı temsilci yok</span>'}</td></tr>
             <tr><th>Staj İlanları</th><td>${escapeHtml(stajlar.length)} toplam · ${escapeHtml(openCount)} açık</td></tr>
           </tbody>
         </table>
@@ -1428,7 +1493,9 @@ export function renderStajList({
             <td><a href="/stajlar/${escapeHtml(item.staj_id)}"><strong>${escapeHtml(item.baslik)}</strong></a></td>
             <td>${escapeHtml(item.firma_ad)} <span class="text-muted">· ${escapeHtml(item.sektor_ad)}</span></td>
             <td>${item.yetkinlik_ozeti ? escapeHtml(item.yetkinlik_ozeti) : '<span class="text-muted">—</span>'}</td>
-            <td><span class="status-dot ${item.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(item.durum)}</span></td>
+            <td><span class="status-dot ${item.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(item.durum)}</span>
+              ${item.son_basvuru_tarihi ? `<div class="text-muted" style="font-size:11.5px;${item.suresi_doldu ? 'color:var(--err);' : ''}">Son başvuru: ${formatTarih(item.son_basvuru_tarihi)}</div>` : ''}
+              ${item.kontenjan ? `<div class="text-muted" style="font-size:11.5px;">Kontenjan: ${escapeHtml(item.kontenjan)}</div>` : ''}</td>
             <td>
               <div class="row-actions">
                 <a href="/stajlar/${escapeHtml(item.staj_id)}">${canEditOwn ? 'Yetkinlikler' : 'Detay'}</a>
@@ -1506,7 +1573,7 @@ export function renderStajList({
             <th>Başlık</th>
             <th>Firma / Sektör</th>
             <th>Gerekli Yetkinlikler</th>
-            <th>Durum</th>
+            <th>Durum / Tarih</th>
             <th>İşlemler</th>
           </tr>
         </thead>
@@ -1573,6 +1640,32 @@ export function renderStajForm({ mode = 'create', id = null, values = {}, firmal
         ${fieldErrors.aciklama ? `<div class="field-error">${escapeHtml(fieldErrors.aciklama)}</div>` : ''}
       </div>
 
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="son_basvuru_tarihi" class="form-label">Son Başvuru Tarihi</label>
+          <input type="date" id="son_basvuru_tarihi" name="son_basvuru_tarihi" value="${escapeHtml(values.son_basvuru_tarihi)}" class="form-control ${fieldErrors.son_basvuru_tarihi ? 'input-error' : ''}" />
+          ${fieldErrors.son_basvuru_tarihi ? `<div class="field-error">${escapeHtml(fieldErrors.son_basvuru_tarihi)}</div>` : ''}
+        </div>
+        <div class="form-group">
+          <label for="kontenjan" class="form-label">Kontenjan</label>
+          <input type="number" id="kontenjan" name="kontenjan" min="1" max="1000" value="${escapeHtml(values.kontenjan)}" placeholder="Sınırsız" class="form-control ${fieldErrors.kontenjan ? 'input-error' : ''}" />
+          ${fieldErrors.kontenjan ? `<div class="field-error">${escapeHtml(fieldErrors.kontenjan)}</div>` : ''}
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="baslangic_tarihi" class="form-label">Staj Başlangıcı</label>
+          <input type="date" id="baslangic_tarihi" name="baslangic_tarihi" value="${escapeHtml(values.baslangic_tarihi)}" class="form-control ${fieldErrors.baslangic_tarihi ? 'input-error' : ''}" />
+          ${fieldErrors.baslangic_tarihi ? `<div class="field-error">${escapeHtml(fieldErrors.baslangic_tarihi)}</div>` : ''}
+        </div>
+        <div class="form-group">
+          <label for="bitis_tarihi" class="form-label">Staj Bitişi</label>
+          <input type="date" id="bitis_tarihi" name="bitis_tarihi" value="${escapeHtml(values.bitis_tarihi)}" class="form-control ${fieldErrors.bitis_tarihi ? 'input-error' : ''}" />
+          ${fieldErrors.bitis_tarihi ? `<div class="field-error">${escapeHtml(fieldErrors.bitis_tarihi)}</div>` : ''}
+        </div>
+      </div>
+      <div class="form-hint" style="margin-top:-6px;margin-bottom:14px;">Tarihler ve kontenjan isteğe bağlıdır. Son başvuru tarihi geçen ilana yeni başvuru alınmaz.</div>
+
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">${isEdit ? 'Güncelle' : 'Kaydet'}</button>
         <a href="/stajlar" class="btn btn-secondary">İptal</a>
@@ -1588,11 +1681,15 @@ export function renderStajDetail({
   yetkinlikler,
   tumYetkinlikler,
   matchingStudents = [],
+  basvurular = [],
+  benimBasvurum = null,
   user,
   successMessage = '',
   errorMessage = '',
 }) {
   const canEdit = user?.rol === 'firma' && Number(user.firma_id) === Number(staj.firma_id);
+  const basvuruAcik = staj.durum === 'Açık' && !staj.suresi_doldu;
+  const kontenjanDolu = staj.kontenjan !== null && staj.kontenjan !== undefined && Number(staj.kabul_sayisi) >= Number(staj.kontenjan);
   const canCompare = user?.rol === 'ogrenci' || user?.rol === 'danisman';
   const assignedIds = new Set(yetkinlikler.map((y) => y.yetkinlik_id));
   const availableOptions = tumYetkinlikler
@@ -1602,7 +1699,7 @@ export function renderStajDetail({
 
   const rowsHtml =
     yetkinlikler.length === 0
-      ? `<tr><td colspan="${canEdit ? 4 : 3}" class="empty-state">Bu pozisyon için henüz yetkinlik şartı tanımlanmamış.</td></tr>`
+      ? `<tr><td colspan="${canEdit ? 5 : 4}" class="empty-state">Bu pozisyon için henüz yetkinlik şartı tanımlanmamış.</td></tr>`
       : yetkinlikler
           .map(
             (item) => `
@@ -1614,11 +1711,16 @@ export function renderStajDetail({
                 canEdit
                   ? `<form method="POST" action="/stajlar/${escapeHtml(staj.staj_id)}/yetkinlikler/${escapeHtml(item.yetkinlik_id)}/guncelle" class="level-form">
                       <select name="min_seviye" class="level-select">${renderLevelOptions(item.min_seviye)}</select>
+                      <select name="zorunlu" class="level-select" aria-label="Şart türü">
+                        <option value="evet" ${item.zorunlu ? 'selected' : ''}>Zorunlu</option>
+                        <option value="hayir" ${item.zorunlu ? '' : 'selected'}>Tercih</option>
+                      </select>
                       <button type="submit" class="btn btn-secondary btn-sm">Kaydet</button>
                     </form>`
                   : renderLevelMeter(item.min_seviye, 'neutral')
               }
             </td>
+            <td>${renderZorunluTag(item.zorunlu)}</td>
             ${
               canEdit
                 ? `<td>
@@ -1654,6 +1756,10 @@ export function renderStajDetail({
         <tr><th>Firma</th><td>${escapeHtml(staj.firma_ad)}</td></tr>
         <tr><th>Sektör</th><td>${escapeHtml(staj.sektor_ad)}</td></tr>
         <tr><th>Durum</th><td><span class="status-dot ${staj.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(staj.durum)}</span></td></tr>
+        <tr><th>Son Başvuru</th><td>${formatTarih(staj.son_basvuru_tarihi)}${staj.suresi_doldu ? ' <span class="text-muted">(süresi doldu)</span>' : ''}</td></tr>
+        <tr><th>Staj Dönemi</th><td>${staj.baslangic_tarihi || staj.bitis_tarihi ? `${formatTarih(staj.baslangic_tarihi)} – ${formatTarih(staj.bitis_tarihi)}` : '—'}</td></tr>
+        <tr><th>Kontenjan</th><td>${staj.kontenjan ? `${escapeHtml(staj.kontenjan)} kişi · ${escapeHtml(staj.kabul_sayisi)} kabul${kontenjanDolu ? ' <span class="text-muted">(dolu)</span>' : ''}` : 'Sınırsız'}</td></tr>
+        <tr><th>Başvuru</th><td>${escapeHtml(staj.basvuru_sayisi)} başvuru</td></tr>
         <tr><th>Açıklama</th><td>${staj.aciklama ? escapeHtml(staj.aciklama) : '—'}</td></tr>
       </table>
 
@@ -1672,6 +1778,13 @@ export function renderStajDetail({
                 <div class="form-group">
                   <label for="min_seviye" class="form-label">Minimum Seviye</label>
                   <select id="min_seviye" name="min_seviye" class="form-control">${renderLevelOptions(3)}</select>
+                </div>
+                <div class="form-group">
+                  <label for="zorunlu" class="form-label">Şart Türü</label>
+                  <select id="zorunlu" name="zorunlu" class="form-control">
+                    <option value="evet">Zorunlu (olmazsa olmaz)</option>
+                    <option value="hayir">Tercih sebebi (olsa iyi olur)</option>
+                  </select>
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm" style="width:100%;" ${availableOptions ? '' : 'disabled'}>Pozisyona Ekle</button>
               </form>
@@ -1694,12 +1807,15 @@ export function renderStajDetail({
             <th>Yetkinlik</th>
             <th>Kategori</th>
             <th>Minimum Seviye</th>
+            <th>Tür</th>
             ${canEdit ? '<th>İşlem</th>' : ''}
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
+
+    ${renderStajBasvuruBolumu({ staj, user, basvurular, benimBasvurum, basvuruAcik, kontenjanDolu, canEdit })}
 
     ${
       matchingStudents.length > 0
@@ -1733,7 +1849,8 @@ export function renderStajDetail({
                     <span class="text-muted" style="font-size:12px;">(${escapeHtml(m.karsilanan_sart)}/${escapeHtml(m.toplam_sart)})</span>
                   </div>
                 </td>
-                <td style="font-size:12.5px;">${m.eksik_ozet ? escapeHtml(m.eksik_ozet) : '<span style="color:var(--ok);font-weight:500;">Tüm şartları karşılıyor</span>'}</td>
+                <td style="font-size:12.5px;">${m.eksik_ozet ? escapeHtml(m.eksik_ozet) : '<span style="color:var(--ok);font-weight:500;">Tüm şartları karşılıyor</span>'}
+                  ${m.eksik_ozet && m.zorunlu_eksik === 0 ? '<div style="color:var(--ok);font-size:12px;">Zorunlu şartların hepsi tamam</div>' : ''}</td>
                 ${user?.rol === 'danisman' ? `<td style="text-align:right;"><a href="/karsilastirma?ogrenci_id=${escapeHtml(m.ogrenci_id)}&staj_id=${escapeHtml(staj.staj_id)}">Detay</a></td>` : ''}
               </tr>
             `;
@@ -1757,6 +1874,145 @@ export function renderStajDetail({
     successMessage,
     errorMessage,
   });
+}
+
+// Staj detayındaki başvuru bölümü: öğrenci için başvur/geri çek, firma ve danışman için liste.
+function renderStajBasvuruBolumu({ staj, user, basvurular, benimBasvurum, basvuruAcik, kontenjanDolu, canEdit }) {
+  if (user?.rol === 'ogrenci') {
+    if (benimBasvurum) {
+      return `<div class="notice notice-info" style="margin-top:20px;">
+          Bu ilana ${formatTarih(benimBasvurum.basvuru_tarihi)} tarihinde başvurdunuz. Durum: ${renderBasvuruDurum(benimBasvurum.durum)}
+          ${
+            benimBasvurum.durum === 'Beklemede'
+              ? `<form method="POST" action="/stajlar/${escapeHtml(staj.staj_id)}/basvuru/geri-cek" class="inline-form" style="margin-left:8px;">
+                   <button type="submit" class="link-btn">Başvuruyu geri çek</button>
+                 </form>`
+              : ''
+          }
+        </div>`;
+    }
+    if (!basvuruAcik) {
+      return `<div class="notice notice-info" style="margin-top:20px;">Bu ilan şu anda başvuruya kapalı.</div>`;
+    }
+    return `<form method="POST" action="/stajlar/${escapeHtml(staj.staj_id)}/basvur" style="margin-top:20px;">
+        <button type="submit" class="btn btn-primary">Bu İlana Başvur</button>
+        ${kontenjanDolu ? '<span class="text-muted" style="margin-left:8px;font-size:12.5px;">Kontenjan şu an dolu; başvurunuz beklemeye alınır.</span>' : ''}
+      </form>`;
+  }
+  if (!canEdit && user?.rol !== 'danisman') return '';
+  const baslik = canEdit ? 'Gelen Başvurular' : 'Öğrencilerimin Başvuruları';
+  const rows =
+    basvurular.length === 0
+      ? `<tr><td colspan="${canEdit ? 4 : 3}" class="empty-state">Henüz başvuru yok.</td></tr>`
+      : basvurular
+          .map(
+            (b) => `
+          <tr>
+            <td><strong>${escapeHtml(b.ogrenci_ad)} ${escapeHtml(b.ogrenci_soyad)}</strong>
+              <div class="text-muted" style="font-size:12px;">${escapeHtml(b.bolum)} · ${escapeHtml(b.sinif)}. sınıf</div></td>
+            <td>${formatTarih(b.basvuru_tarihi)}</td>
+            <td>${renderBasvuruDurum(b.durum)}</td>
+            ${canEdit ? `<td>${renderBasvuruDurumForm(b)}</td>` : ''}
+          </tr>`
+          )
+          .join('');
+  return `
+    <section style="margin-top:28px;">
+      <div class="section-title"><span>${baslik} (${escapeHtml(basvurular.length)})</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Öğrenci</th><th>Tarih</th><th>Durum</th>${canEdit ? '<th>Karar</th>' : ''}</tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>`;
+}
+
+function renderBasvuruDurumForm(b, donus = '') {
+  return `<form method="POST" action="/stajlar/${escapeHtml(b.staj_id)}/basvurular/${escapeHtml(b.ogrenci_id)}/durum" class="level-form">
+      ${donus ? `<input type="hidden" name="donus" value="${escapeHtml(donus)}" />` : ''}
+      <select name="durum" class="level-select" aria-label="Başvuru durumu">
+        ${['Beklemede', 'Kabul', 'Red'].map((d) => `<option value="${d}" ${b.durum === d ? 'selected' : ''}>${d}</option>`).join('')}
+      </select>
+      <button type="submit" class="btn btn-secondary btn-sm">Kaydet</button>
+    </form>`;
+}
+
+export function renderBasvuruListPage({ items = [], user, successMessage = '', errorMessage = '' }) {
+  const rol = user?.rol;
+  const title = rol === 'ogrenci' ? 'Başvurularım' : rol === 'firma' ? 'Gelen Başvurular' : 'Öğrencilerimin Başvuruları';
+  const sub =
+    rol === 'ogrenci'
+      ? 'Başvurduğunuz staj ilanları ve güncel durumları.'
+      : rol === 'firma'
+        ? 'Firmanızın ilanlarına gelen başvurular. Kabul sayısı ilanın kontenjanını aşamaz.'
+        : 'Danışmanı olduğunuz öğrencilerin staj başvuruları.';
+  const sayac = (d) => items.filter((b) => b.durum === d).length;
+  const colCount = rol === 'ogrenci' ? 5 : 6;
+
+  const rows =
+    items.length === 0
+      ? `<tr><td colspan="${colCount}" class="empty-state">${
+          rol === 'ogrenci' ? 'Henüz bir ilana başvurmadınız. <a href="/stajlar">Staj ilanlarına göz atın.</a>' : 'Gösterilecek başvuru yok.'
+        }</td></tr>`
+      : items
+          .map((b) => {
+            const ogrenciHucre =
+              rol === 'ogrenci'
+                ? ''
+                : `<td><strong>${rol === 'danisman' ? `<a href="/ogrenciler/${escapeHtml(b.ogrenci_id)}">${escapeHtml(b.ogrenci_ad)} ${escapeHtml(b.ogrenci_soyad)}</a>` : `${escapeHtml(b.ogrenci_ad)} ${escapeHtml(b.ogrenci_soyad)}`}</strong>
+                    <div class="text-muted" style="font-size:12px;">${escapeHtml(b.bolum)} · ${escapeHtml(b.sinif)}. sınıf</div></td>`;
+            let islem = '';
+            if (rol === 'ogrenci' && b.durum === 'Beklemede') {
+              islem = `<form method="POST" action="/stajlar/${escapeHtml(b.staj_id)}/basvuru/geri-cek" class="inline-form">
+                  <input type="hidden" name="donus" value="liste" />
+                  <button type="submit" class="link-btn">Geri çek</button>
+                </form>`;
+            } else if (rol === 'firma') {
+              islem = renderBasvuruDurumForm(b, 'liste');
+            } else if (rol === 'danisman') {
+              islem = `<a href="/karsilastirma?ogrenci_id=${escapeHtml(b.ogrenci_id)}&staj_id=${escapeHtml(b.staj_id)}">Karşılaştır</a>`;
+            }
+            return `
+          <tr>
+            ${ogrenciHucre}
+            <td><a href="/stajlar/${escapeHtml(b.staj_id)}"><strong>${escapeHtml(b.baslik)}</strong></a>
+              <div class="text-muted" style="font-size:12px;">${escapeHtml(b.firma_ad)}${b.kontenjan ? ` · kontenjan ${escapeHtml(b.kontenjan)}` : ''}</div></td>
+            <td>${formatTarih(b.basvuru_tarihi)}</td>
+            <td>${renderBasvuruDurum(b.durum)}</td>
+            <td>${islem}</td>
+          </tr>`;
+          })
+          .join('');
+
+  const content = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">${title}</h1>
+        <p class="page-sub">${sub}</p>
+      </div>
+    </div>
+    <div class="basvuru-ozet">
+      <span>${renderBasvuruDurum('Beklemede')} ${sayac('Beklemede')}</span>
+      <span>${renderBasvuruDurum('Kabul')} ${sayac('Kabul')}</span>
+      <span>${renderBasvuruDurum('Red')} ${sayac('Red')}</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            ${rol === 'ogrenci' ? '' : '<th>Öğrenci</th>'}
+            <th>İlan</th>
+            <th>Başvuru Tarihi</th>
+            <th>Durum</th>
+            <th>${rol === 'firma' ? 'Karar' : 'İşlem'}</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+
+  return renderLayout({ title, activeNav: 'basvurular', content, user, successMessage, errorMessage });
 }
 
 export function renderOgrenciList({ items, filters = {}, user, successMessage, errorMessage }) {
@@ -1792,8 +2048,8 @@ export function renderOgrenciList({ items, filters = {}, user, successMessage, e
   const content = `
     <div class="page-head">
       <div>
-        <h1 class="page-title">Öğrenciler</h1>
-        <p class="page-sub">${escapeHtml(items.length)} kayıt</p>
+        <h1 class="page-title">Öğrencilerim</h1>
+        <p class="page-sub">Danışmanı olduğunuz ${escapeHtml(items.length)} öğrenci</p>
       </div>
     </div>
 
@@ -1835,7 +2091,7 @@ export function renderOgrenciList({ items, filters = {}, user, successMessage, e
   return renderLayout({ title: 'Öğrenciler', activeNav: 'ogrenciler', content, user, successMessage, errorMessage });
 }
 
-export function renderOgrenciForm({ mode = 'create', id = null, values = {}, fieldErrors = {}, errorMessage = '', user }) {
+export function renderOgrenciForm({ mode = 'create', id = null, values = {}, danismanlar = [], fieldErrors = {}, errorMessage = '', user }) {
   const isEdit = mode === 'edit';
   const title = isEdit ? 'Profili Düzenle' : 'Yeni Öğrenci';
   const action = isEdit ? `/ogrenciler/${escapeHtml(id)}/duzenle` : '/ogrenciler';
@@ -1879,6 +2135,14 @@ export function renderOgrenciForm({ mode = 'create', id = null, values = {}, fie
         </select>
         ${fieldErrors.sinif ? `<div class="field-error">${escapeHtml(fieldErrors.sinif)}</div>` : ''}
       </div>
+      <div class="form-group">
+        <label for="danisman_id" class="form-label">Danışman</label>
+        <select id="danisman_id" name="danisman_id" class="form-control ${fieldErrors.danisman_id ? 'input-error' : ''}">
+          <option value="">Henüz belli değil</option>
+          ${renderDanismanOptions(danismanlar, values.danisman_id)}
+        </select>
+        ${fieldErrors.danisman_id ? `<div class="field-error">${escapeHtml(fieldErrors.danisman_id)}</div>` : ''}
+      </div>
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">Kaydet</button>
@@ -1894,6 +2158,7 @@ export function renderOgrenciDetail({
   ogrenci,
   yetkinlikler,
   tumYetkinlikler,
+  basvurular = [],
   user,
   successMessage = '',
   errorMessage = '',
@@ -1964,6 +2229,14 @@ export function renderOgrenciDetail({
         <tr><th>E-posta</th><td><code>${escapeHtml(ogrenci.eposta)}</code></td></tr>
         <tr><th>Bölüm</th><td>${escapeHtml(ogrenci.bolum)}</td></tr>
         <tr><th>Sınıf</th><td>${escapeHtml(ogrenci.sinif)}. sınıf</td></tr>
+        <tr><th>Danışman</th><td>${ogrenci.danisman_ad ? escapeHtml(ogrenci.danisman_ad) : '<span class="text-muted">Atanmamış</span>'}</td></tr>
+        <tr><th>Başvurular</th><td>${
+          basvurular.length === 0
+            ? '<span class="text-muted">Başvuru yok</span>'
+            : basvurular
+                .map((b) => `<div><a href="/stajlar/${escapeHtml(b.staj_id)}">${escapeHtml(b.baslik)}</a> <span class="text-muted">(${escapeHtml(b.firma_ad)})</span> ${renderBasvuruDurum(b.durum)}</div>`)
+                .join('')
+        }</td></tr>
         <tr><th>Yetkinlik Özeti</th><td><strong>${escapeHtml(yetkinlikler.length)}</strong> kayıt (ort. ${escapeHtml(avgLevel)}/5)</td></tr>
       </table>
 
@@ -2063,7 +2336,7 @@ export function renderKarsilastirmaPage({
               .map(
                 (item) => `
               <tr>
-                <td><strong>${escapeHtml(item.yetkinlik_ad)}</strong><div class="text-muted" style="font-size:12px;">${escapeHtml(item.kategori)}</div></td>
+                <td><strong>${escapeHtml(item.yetkinlik_ad)}</strong> ${renderZorunluTag(item.zorunlu)}<div class="text-muted" style="font-size:12px;">${escapeHtml(item.kategori)}</div></td>
                 <td>${renderLevelMeter(item.ogrenci_seviye, 'ok')}</td>
                 <td>${escapeHtml(item.min_seviye)}/5</td>
               </tr>
@@ -2078,7 +2351,7 @@ export function renderKarsilastirmaPage({
               .map(
                 (item) => `
               <tr>
-                <td><strong>${escapeHtml(item.yetkinlik_ad)}</strong><div class="text-muted" style="font-size:12px;">${escapeHtml(item.kategori)}</div></td>
+                <td><strong>${escapeHtml(item.yetkinlik_ad)}</strong> ${renderZorunluTag(item.zorunlu)}<div class="text-muted" style="font-size:12px;">${escapeHtml(item.kategori)}</div></td>
                 <td>${renderLevelMeter(item.ogrenci_seviye ?? 0, 'miss')}</td>
                 <td><strong>${escapeHtml(item.min_seviye)}/5</strong> <span class="text-muted">(+${escapeHtml(item.fark)})</span></td>
               </tr>
@@ -2103,6 +2376,13 @@ export function renderKarsilastirmaPage({
             <span style="color:var(--ok);font-weight:600;">${escapeHtml(result.karsilanan.length)} karşılıyor</span>
             <span style="color:var(--err);font-weight:600;">${escapeHtml(result.eksik.length)} eksik</span>
           </div>
+        </div>
+        <div class="notice ${result.zorunlulariKarsiliyor ? 'notice-ok' : 'notice-err'}" role="status">
+          ${
+            result.zorunlulariKarsiliyor
+              ? `Zorunlu şartların hepsi karşılanıyor.${result.tercihEksik > 0 ? ` ${escapeHtml(result.tercihEksik)} tercih sebebi yetkinlik eksik (başvuruya engel değil).` : ''}`
+              : `${escapeHtml(result.zorunluEksik)} zorunlu şart eksik. Başvurmadan önce bunlara öncelik verin.`
+          }
         </div>
 
         <div class="compare-visual-grid">
@@ -2152,7 +2432,7 @@ export function renderKarsilastirmaPage({
                 <h3>Öncelikli Gelişim Sırası</h3>
                 <ol>
                   ${[...result.eksik]
-                    .sort((a, b) => a.fark - b.fark)
+                    .sort((a, b) => Number(b.zorunlu) - Number(a.zorunlu) || a.fark - b.fark)
                     .map(
                       (item) =>
                         `<li><strong>${escapeHtml(item.yetkinlik_ad)}</strong>: ${
