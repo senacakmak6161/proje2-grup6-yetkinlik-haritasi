@@ -336,6 +336,13 @@ export function createApp() {
 
   app.use(requireAuth);
 
+  app.use(async (req, _res, next) => {
+    if (req.method === 'GET' && !req.path.endsWith('/csv')) {
+      req.user._notifications = await analyticsRepo.getNotificationsForUser(req.user);
+    }
+    next();
+  });
+
   // Danışman kaydı olmayan eski bir danışman oturumu kapsam süzgecini atlayamasın.
   app.use((req, res, next) => {
     if (req.user.rol === 'danisman' && !req.user.danisman_id) {

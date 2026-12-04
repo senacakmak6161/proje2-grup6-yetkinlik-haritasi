@@ -296,6 +296,232 @@ export function renderLayout({
     `
     : '';
 
+  const notifs = Array.isArray(user?._notifications) ? user._notifications : [];
+  const notifJson = JSON.stringify(notifs).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+  const notifHtml = user
+    ? `
+      <div class="notif-wrap" id="yh-notif-wrap">
+        <button type="button" class="notif-btn" id="yh-notif-btn" aria-label="Bildirimler" aria-expanded="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span class="notif-badge" id="yh-notif-badge" style="display:none;">0</span>
+        </button>
+        <div class="notif-menu" id="yh-notif-menu" style="display:none;">
+          <div class="notif-menu-head">
+            <strong>Bildirimler</strong>
+            <button type="button" class="link-btn" id="yh-notif-readall" style="font-size:11.5px;color:var(--ink-3);">Tümünü okundu yap</button>
+          </div>
+          <div class="notif-list" id="yh-notif-list"></div>
+        </div>
+      </div>
+    `
+    : '';
+
+  const notifModalHtml = user
+    ? `
+      <div id="yh-arrive" class="yh-arrive" style="display:none;" role="dialog" aria-modal="true" aria-label="Başvuru sonucu">
+        <div class="yh-arrive-card">
+          <div class="yh-map-frame">
+            <svg class="yh-route-svg" viewBox="0 0 640 270" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="640" height="270" fill="#18181c"/>
+              <path d="M0 70 C95 54, 160 100, 250 86 C340 72, 420 30, 520 52 C575 64, 610 50, 640 38 L640 0 L0 0 Z" fill="#1e1e24"/>
+              <path d="M0 212 C110 188, 195 232, 315 208 C425 184, 515 228, 640 196 L640 270 L0 270 Z" fill="#1d1d23"/>
+              <path d="M0 135 C130 128, 220 158, 350 140 C465 126, 550 155, 640 146" stroke="rgba(255,255,255,0.06)" stroke-width="5"/>
+              <path d="M0 48 H640 M0 104 H640 M0 176 H640 M0 232 H640 M105 0 V270 M300 0 V270 M525 0 V270" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+
+              <path id="yh-arrive-track" d="M78 196 C150 194, 174 114, 256 118 C332 122, 352 178, 430 144 C478 122, 502 78, 554 74" stroke="rgba(255,255,255,0.18)" stroke-width="2.5" stroke-dasharray="6 6" stroke-linecap="round"/>
+              <path id="yh-arrive-path" class="yh-arrive-path" d="M78 196 C150 194, 174 114, 256 118 C332 122, 352 178, 430 144 C478 122, 502 78, 554 74" stroke="#22c55e" stroke-width="3.6" stroke-linecap="round"/>
+
+              <circle id="yh-arrive-dot" class="yh-arrive-dot" r="5.5" fill="#22c55e" stroke="#ffffff" stroke-width="2">
+                <animateMotion id="yh-arrive-motion" dur="1.15s" begin="indefinite" fill="freeze" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines="0.4 0 0.2 1">
+                  <mpath href="#yh-arrive-track"/>
+                </animateMotion>
+              </circle>
+
+              <g class="yh-anode yh-anode-1">
+                <circle cx="78" cy="196" r="5.5" fill="#18181c" stroke="#ffffff" stroke-width="2.2"/>
+                <rect x="44" y="212" width="68" height="20" rx="4" fill="rgba(20,20,23,0.9)" stroke="rgba(255,255,255,0.14)"/>
+                <text x="78" y="226" text-anchor="middle" fill="#f4f4f5" font-size="10.5" font-weight="600">Öğrenci</text>
+              </g>
+              <g class="yh-anode yh-anode-2">
+                <circle cx="256" cy="118" r="5" fill="#18181c" stroke="#d4d4d8" stroke-width="2"/>
+                <rect x="212" y="84" width="88" height="20" rx="4" fill="rgba(20,20,23,0.9)" stroke="rgba(255,255,255,0.12)"/>
+                <text x="256" y="98" text-anchor="middle" fill="#d4d4d8" font-size="10.5">Yetkinlikler</text>
+              </g>
+              <g class="yh-anode yh-anode-3">
+                <circle cx="430" cy="144" r="5" fill="#18181c" stroke="#d4d4d8" stroke-width="2"/>
+                <rect x="392" y="160" width="76" height="20" rx="4" fill="rgba(20,20,23,0.9)" stroke="rgba(255,255,255,0.12)"/>
+                <text x="430" y="174" text-anchor="middle" fill="#d4d4d8" font-size="10.5">Başvuru</text>
+              </g>
+              <g class="yh-anode yh-anode-4" id="yh-arrive-dest">
+                <circle class="yh-burst-ring yh-burst-1" cx="554" cy="74" r="14" fill="none" stroke="#22c55e" stroke-width="2"/>
+                <circle class="yh-burst-ring yh-burst-2" cx="554" cy="74" r="14" fill="none" stroke="#22c55e" stroke-width="1.5"/>
+                <path id="yh-arrive-pin" d="M554 44 C544 44 538 50 538 59 C538 70 554 82 554 82 C554 82 570 70 570 59 C570 50 564 44 554 44 Z" fill="#16a34a" stroke="#ffffff" stroke-width="1.8"/>
+                <path id="yh-arrive-check" d="M548 59 L552.5 63.5 L560.5 55" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect id="yh-arrive-pill" x="506" y="92" width="96" height="22" rx="4" fill="rgba(22,163,74,0.25)" stroke="rgba(34,197,94,0.65)"/>
+                <text id="yh-arrive-label" x="554" y="107" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">Kabul Edildi!</text>
+              </g>
+            </svg>
+          </div>
+          <div class="yh-arrive-body">
+            <div class="yh-arrive-eyebrow" id="yh-arrive-eyebrow">HEDEFE ULAŞILDI</div>
+            <h2 class="yh-arrive-title" id="yh-arrive-title"></h2>
+            <p class="yh-arrive-sub" id="yh-arrive-sub"></p>
+            <div class="yh-arrive-actions" id="yh-arrive-actions"></div>
+          </div>
+        </div>
+      </div>
+      <script>
+        (function () {
+          var NOTIFS = ${notifJson};
+          var USER_ROLE = ${JSON.stringify(user.rol)};
+          var STORAGE_KEY = 'yh_read_notifs_' + ${JSON.stringify(user.kullanici_id)};
+          var btn = document.getElementById('yh-notif-btn');
+          var badge = document.getElementById('yh-notif-badge');
+          var menu = document.getElementById('yh-notif-menu');
+          var listEl = document.getElementById('yh-notif-list');
+          var readAllBtn = document.getElementById('yh-notif-readall');
+          var modal = document.getElementById('yh-arrive');
+          if (!btn || !menu || !listEl) return;
+
+          function getReadSet() {
+            try { return new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')); }
+            catch (e) { return new Set(); }
+          }
+          function saveReadSet(set) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set))); } catch (e) {}
+          }
+          function esc(s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          }
+
+          function renderNotifs() {
+            var readSet = getReadSet();
+            var unread = NOTIFS.filter(function (n) { return !readSet.has(n.id); }).length;
+            if (unread > 0) {
+              badge.textContent = unread;
+              badge.style.display = 'inline-flex';
+              btn.classList.add('has-unread');
+            } else {
+              badge.style.display = 'none';
+              btn.classList.remove('has-unread');
+            }
+
+            if (NOTIFS.length === 0) {
+              listEl.innerHTML = '<div class="notif-empty">Henüz yeni bildirim yok.</div>';
+              return;
+            }
+
+            listEl.innerHTML = NOTIFS.map(function (n, idx) {
+              var isUnread = !readSet.has(n.id);
+              var dotCls = n.kind === 'accepted' ? 'ok' : n.kind === 'rejected' ? 'err' : 'wait';
+              return '<button type="button" class="notif-item ' + (isUnread ? 'unread' : '') + '" data-idx="' + idx + '">' +
+                '<span class="notif-dot ' + dotCls + '"></span>' +
+                '<span class="notif-text">' +
+                  '<span class="notif-title">' + esc(n.title) + '</span>' +
+                  '<span class="notif-sub">' + esc(n.sub) + '</span>' +
+                '</span>' +
+              '</button>';
+            }).join('');
+
+            listEl.querySelectorAll('.notif-item').forEach(function (el) {
+              el.addEventListener('click', function () {
+                var item = NOTIFS[Number(el.getAttribute('data-idx'))];
+                if (!item) return;
+                var s = getReadSet();
+                s.add(item.id);
+                saveReadSet(s);
+                renderNotifs();
+                menu.style.display = 'none';
+                btn.setAttribute('aria-expanded', 'false');
+
+                if (USER_ROLE === 'ogrenci' && (item.kind === 'accepted' || item.kind === 'rejected')) {
+                  openArrivalModal(item);
+                } else {
+                  window.location.href = item.href;
+                }
+              });
+            });
+          }
+
+          function openArrivalModal(item) {
+            var ok = item.kind === 'accepted';
+            var path = document.getElementById('yh-arrive-path');
+            var dot = document.getElementById('yh-arrive-dot');
+            var pin = document.getElementById('yh-arrive-pin');
+            var pill = document.getElementById('yh-arrive-pill');
+            var label = document.getElementById('yh-arrive-label');
+            var check = document.getElementById('yh-arrive-check');
+            var color = ok ? '#22c55e' : '#d97706';
+
+            path.setAttribute('stroke', color);
+            dot.setAttribute('fill', color);
+            pin.setAttribute('fill', ok ? '#16a34a' : '#d97706');
+            pill.setAttribute('fill', ok ? 'rgba(22,163,74,0.25)' : 'rgba(217,119,6,0.22)');
+            pill.setAttribute('stroke', ok ? 'rgba(34,197,94,0.65)' : 'rgba(245,158,11,0.6)');
+            label.textContent = ok ? 'Kabul Edildi!' : 'Yeni Rota';
+            check.setAttribute('d', ok ? 'M548 59 L552.5 63.5 L560.5 55' : 'M550 55 L558 63 M558 55 L550 63');
+            modal.querySelectorAll('.yh-burst-ring').forEach(function (r) { r.setAttribute('stroke', color); });
+
+            document.getElementById('yh-arrive-eyebrow').textContent = ok ? 'HEDEFE ULAŞILDI' : 'BAŞVURU SONUCU';
+            document.getElementById('yh-arrive-eyebrow').style.color = ok ? '#4ade80' : '#fbbf24';
+            document.getElementById('yh-arrive-title').textContent = item.firma + ' · ' + item.baslik;
+            document.getElementById('yh-arrive-sub').textContent = ok
+              ? 'Tebrikler! Staj başvurunuz firma tarafından kabul edildi. Rotanız başarıyla hedefe ulaştı.'
+              : 'Bu ilan için değerlendirme olumsuz sonuçlandı. Simülatörde eksik yetkinliklerinizi test edip yeni ilanlara hazırlanabilirsiniz.';
+
+            document.getElementById('yh-arrive-actions').innerHTML = ok
+              ? '<a href="/basvurular" class="btn btn-ok-solid">Başvurularıma Git</a><button type="button" class="btn btn-dark-ghost" id="yh-arrive-close">Kapat</button>'
+              : '<a href="/simulator" class="btn btn-ok-solid">Simülatörde Geliştir</a><a href="/karsilastirma?staj_id=' + item.staj_id + '" class="btn btn-dark-ghost">Eksikleri Gör</a><button type="button" class="btn btn-dark-ghost" id="yh-arrive-close">Kapat</button>';
+
+            document.getElementById('yh-arrive-close').addEventListener('click', closeArrivalModal);
+
+            modal.style.display = 'flex';
+            modal.classList.remove('yh-arrive-run');
+            void modal.offsetWidth;
+            modal.classList.add('yh-arrive-run');
+            var motion = document.getElementById('yh-arrive-motion');
+            if (motion && motion.beginElement) motion.beginElement();
+          }
+
+          function closeArrivalModal() {
+            modal.style.display = 'none';
+            modal.classList.remove('yh-arrive-run');
+          }
+
+          modal.addEventListener('click', function (e) {
+            if (e.target === modal) closeArrivalModal();
+          });
+
+          btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var open = menu.style.display === 'block';
+            menu.style.display = open ? 'none' : 'block';
+            btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+          });
+
+          readAllBtn.addEventListener('click', function () {
+            var s = getReadSet();
+            NOTIFS.forEach(function (n) { s.add(n.id); });
+            saveReadSet(s);
+            renderNotifs();
+          });
+
+          document.addEventListener('click', function (e) {
+            if (!document.getElementById('yh-notif-wrap').contains(e.target)) {
+              menu.style.display = 'none';
+              btn.setAttribute('aria-expanded', 'false');
+            }
+          });
+
+          renderNotifs();
+        })();
+      </script>
+    `
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -321,7 +547,7 @@ export function renderLayout({
           <span>/</span>
           <strong>${escapeHtml(title)}</strong>
         </div>
-        <div>${topAction}</div>
+        <div class="topbar-right">${notifHtml}${topAction}</div>
       </header>
 
       <main class="page-body">
@@ -330,6 +556,7 @@ export function renderLayout({
       </main>
     </div>
   </div>
+  ${notifModalHtml}
 </body>
 </html>`;
 }

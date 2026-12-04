@@ -1323,4 +1323,89 @@ export const analyticsRepo = {
       throw mapPgError(err, 'Uyum ısı haritası');
     }
   },
+
+  async getNotificationsForUser(user) {
+    if (!user) return [];
+    try {
+      if (user.rol === 'ogrenci' && user.ogrenci_id) {
+        const { rows } = await pool.query(
+          `SELECT b.staj_id, b.durum, TO_CHAR(b.basvuru_tarihi, 'DD.MM.YYYY') AS tarih,
+                  st.baslik, f.ad AS firma_ad
+           FROM basvuru b
+           JOIN staj st ON st.staj_id = b.staj_id
+           JOIN firma f ON f.firma_id = st.firma_id
+           WHERE b.ogrenci_id = $1 AND b.durum IN ('Kabul', 'Red')
+           ORDER BY b.basvuru_tarihi DESC, b.staj_id DESC
+           LIMIT 10`,
+          [user.ogrenci_id]
+        );
+        return rows.map((r) => ({
+          id: `ogr-${r.staj_id}-${r.durum}`,
+          kind: r.durum === 'Kabul' ? 'accepted' : 'rejected',
+          title:
+            r.durum === 'Kabul'
+              ? `${r.baslik} başvurunuz kabul edildi`
+              : `${r.baslik} başvurunuz sonuçlandı`,
+          sub: `${r.firma_ad} · ${r.tarih}`,
+          firma: r.firma_ad,
+          baslik: r.baslik,
+          durum: r.durum,
+          staj_id: r.staj_id,
+          href: '/basvurular',
+        }));
+      }
+      if (user.rol === 'firma' && user.firma_id) {
+        const { rows } = await pool.query(
+          `SELECT b.ogrenci_id, b.staj_id, TO_CHAR(b.basvuru_tarihi, 'DD.MM.YYYY') AS tarih,
+                  st.baslik, o.ad || ' ' || o.soyad AS ogrenci_ad
+           FROM basvuru b
+           JOIN staj st ON st.staj_id = b.staj_id
+           JOIN ogrenci o ON o.ogrenci_id = b.ogrenci_id
+           WHERE st.firma_id = $1 AND b.durum = 'Beklemede'
+           ORDER BY b.basvuru_tarihi DESC, b.ogrenci_id DESC
+           LIMIT 10`,
+          [user.firma_id]
+        );
+        return rows.map((r) => ({
+          id: `frm-${r.staj_id}-${r.ogrenci_id}`,
+          kind: 'pending',
+          title: `${r.ogrenci_ad} başvuru yaptı`,
+          sub: `${r.baslik} · ${r.tarih}`,
+          firma: user.firma_ad || '',
+          baslik: r.baslik,
+          durum: 'Beklemede',
+          staj_id: r.staj_id,
+          href: `/stajlar/${r.staj_id}`,
+        }));
+      }
+      if (user.rol === 'danisman' && user.danisman_id) {
+        const { rows } = await pool.query(
+          `SELECT b.ogrenci_id, b.staj_id, b.durum, TO_CHAR(b.basvuru_tarihi, 'DD.MM.YYYY') AS tarih,
+                  st.baslik, f.ad AS firma_ad, o.ad || ' ' || o.soyad AS ogrenci_ad
+           FROM basvuru b
+           JOIN ogrenci o ON o.ogrenci_id = b.ogrenci_id
+           JOIN staj st ON st.staj_id = b.staj_id
+           JOIN firma f ON f.firma_id = st.firma_id
+           WHERE o.danisman_id = $1
+           ORDER BY b.basvuru_tarihi DESC, b.staj_id DESC
+           LIMIT 8`,
+          [user.danisman_id]
+        );
+        return rows.map((r) => ({
+          id: `dan-${r.ogrenci_id}-${r.staj_id}-${r.durum}`,
+          kind: r.durum === 'Kabul' ? 'accepted' : r.durum === 'Red' ? 'rejected' : 'pending',
+          title: `${r.ogrenci_ad} · ${r.durum}`,
+          sub: `${r.firma_ad} — ${r.baslik}`,
+          firma: r.firma_ad,
+          baslik: r.baslik,
+          durum: r.durum,
+          staj_id: r.staj_id,
+          href: '/basvurular',
+        }));
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  },
 };

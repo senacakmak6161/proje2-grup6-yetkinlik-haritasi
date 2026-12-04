@@ -10,8 +10,9 @@ const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toSt
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function signSession(user) {
+  const { _notifications, ...cleanUser } = user;
   const payload = Buffer.from(
-    JSON.stringify({ ...user, exp: Date.now() + SESSION_TTL_MS })
+    JSON.stringify({ ...cleanUser, exp: Date.now() + SESSION_TTL_MS })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
