@@ -8,7 +8,7 @@ Uygulamadaki tüm veri tabanı erişimi `src/repositories.js`, `src/extra-reposi
 
 ```js
 // src/repositories.js – firma ekleme
-INSERT INTO firma (ad, sektor_id, sehir, web_sitesi) VALUES ($1, $2, $3, $4)
+INSERT INTO firma (ad, sehir, web_sitesi) VALUES ($1, $2, $3)
 ```
 
 **Dinamik filtreler.** Staj, öğrenci ve yetkinlik listelerinde filtre sayısı değişkendir. Bu sorgularda SQL metnine yalnızca sabit sütun adları ve parametre numarası (`$${params.length}`) eklenir. Değerin kendisi her zaman `params` dizisiyle gönderilir.
@@ -16,7 +16,9 @@ INSERT INTO firma (ad, sektor_id, sehir, web_sitesi) VALUES ($1, $2, $3, $4)
 ```js
 // src/extra-repositories.js – staj filtresi
 params.push(sektor_id);
-conditions.push(`f.sektor_id = $${params.length}`);
+conditions.push(
+  `EXISTS (SELECT 1 FROM firma_sektor fsx WHERE fsx.firma_id = st.firma_id AND fsx.sektor_id = $${params.length})`
+);
 ```
 
 **Ek savunma katmanları**

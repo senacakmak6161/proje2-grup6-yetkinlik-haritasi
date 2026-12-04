@@ -45,10 +45,32 @@ export function validateId(id, fieldName = 'id') {
   return requirePositiveInt(id, fieldName);
 }
 
+// Tek değer, dizi veya virgüllü metin olarak gelen sektör kimliklerini
+// tekrarsız bir tam sayı listesine çevirir; en az bir sektör zorunludur.
+export function validateSektorIds(val) {
+  let list;
+  if (Array.isArray(val)) list = val;
+  else if (typeof val === 'string') list = val.split(',');
+  else if (val === null || val === undefined) list = [];
+  else list = [val];
+  const ids = list
+    .map((v) => (typeof v === 'string' ? v.trim() : v))
+    .filter((v) => v !== '' && v !== null && v !== undefined)
+    .map((v) => requirePositiveInt(v, 'sektor_id'));
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) {
+    throw new ValidationError('En az bir sektör seçilmelidir.');
+  }
+  if (unique.length > 20) {
+    throw new ValidationError('En fazla 20 sektör seçilebilir.');
+  }
+  return unique;
+}
+
 export function validateFirmaInput(input) {
   return {
     ad: requireNonEmptyString(input?.ad, 'Firma adı', 150),
-    sektor_id: requirePositiveInt(input?.sektor_id, 'sektor_id'),
+    sektor_ids: validateSektorIds(input?.sektor_ids ?? input?.sektor_id),
     sehir: optionalString(input?.sehir, 'Şehir', 100),
     web_sitesi: optionalString(input?.web_sitesi, 'Web sitesi', 255),
   };

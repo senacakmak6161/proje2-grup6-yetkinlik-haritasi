@@ -12,7 +12,8 @@ Bu belge teknolojiden bağımsızdır; veri türleri genel adlarla yazılmışt�
 | Kullanici | Sisteme giriş yapan hesap; rolü öğrenci, danışman veya firma temsilcisi |
 | Ogrenci | Sistemde yetkinlikleri takip edilen öğrenci |
 | Sektor | Firmanın faaliyet alanı (örn. yazılım, finans) |
-| Firma | Staj ilanı açan kurum; bir sektöre bağlı |
+| Firma | Staj ilanı açan kurum; bir veya daha çok sektörde faaliyet gösterir |
+| FirmaSektor | Firma ile sektör arasındaki ilişki |
 | Yetkinlik | Teknoloji ya da alan yetkinliği sözlüğü |
 | Staj | Bir firmanın açtığı staj fırsatı/pozisyonu |
 | OgrenciYetkinlik | Öğrenci ile yetkinlik arasındaki ilişki (seviyeli) |
@@ -42,7 +43,7 @@ Ek kısıt: rol 'ogrenci' ise yalnızca `ogrenci_id`, rol 'firma' ise yalnızca 
 | soyad | METIN | Z | Soyad |
 | eposta | METIN | Z, U | Sentetik e-posta |
 | bolum | METIN | Z | Bölüm/program |
-| sinif | TAMSAYI | Z | Sınıf (örn. 1–4) |
+| sinif | TAMSAYI | Z, CHECK 1–4 | Sınıf |
 
 ### Sektor
 | Alan | Tür | Kısıt | Açıklama |
@@ -56,9 +57,16 @@ Ek kısıt: rol 'ogrenci' ise yalnızca `ogrenci_id`, rol 'firma' ise yalnızca 
 |---|---|---|---|
 | firma_id | TAMSAYI | PK | Kimlik |
 | ad | METIN | Z, U | Firma adı |
-| sektor_id | TAMSAYI | Z, FK → Sektor | Bağlı sektör |
 | sehir | METIN | | Konum |
 | web_sitesi | METIN | | İsteğe bağlı |
+
+### FirmaSektor (çoktan çoğa ara tablo)
+| Alan | Tür | Kısıt | Açıklama |
+|---|---|---|---|
+| firma_id | TAMSAYI | PK, FK → Firma | |
+| sektor_id | TAMSAYI | PK, FK → Sektor | |
+
+Bileşik PK (firma_id, sektor_id). Her firmanın en az bir sektörü olmalıdır.
 
 ### Yetkinlik
 | Alan | Tür | Kısıt | Açıklama |
@@ -75,7 +83,7 @@ Ek kısıt: rol 'ogrenci' ise yalnızca `ogrenci_id`, rol 'firma' ise yalnızca 
 | firma_id | TAMSAYI | Z, FK → Firma | İlanı açan firma |
 | baslik | METIN | Z | Pozisyon başlığı |
 | aciklama | METIN | | İlan açıklaması |
-| durum | METIN | Z | Örn. Açık / Kapalı (kontrollü değer) |
+| durum | METIN | Z, CHECK ('Açık','Kapalı') | İlan durumu |
 
 ### OgrenciYetkinlik (çoktan çoğa ara tablo)
 | Alan | Tür | Kısıt | Açıklama |
@@ -99,7 +107,7 @@ Bileşik PK (staj_id, yetkinlik_id).
 
 | İlişki | Kardinalite | Not |
 |---|---|---|
-| Sektor – Firma | 1 : N | Bir sektörde birden çok firma, bir firma tek sektörde |
+| Sektor – Firma | N : M | FirmaSektor ara tablosuyla; bir firma birden çok sektörde, bir sektörde birden çok firma. Her firmanın en az bir sektörü olmalı |
 | Firma – Staj | 1 : N | Bir firma birden çok staj açar |
 | Ogrenci – Kullanici | 1 : 0..1 | Öğrenci rolündeki hesap tek bir öğrenciye bağlı |
 | Firma – Kullanici | 1 : N | Bir firma temsilcisi hesabı tek firmaya bağlı; bir firmanın birden çok hesabı olabilir |

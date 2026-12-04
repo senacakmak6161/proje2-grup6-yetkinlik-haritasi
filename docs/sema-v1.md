@@ -19,9 +19,16 @@ Bu belge `er-diyagrami-v1` ve `03-veri-sozlugu.md` içindeki modeli ilişkisel t
 |---|---|---|
 | firma_id | INTEGER | **PK**, otomatik artan |
 | ad | VARCHAR | NOT NULL, **UNIQUE** |
-| sektor_id | INTEGER | NOT NULL, **FK → SEKTOR(sektor_id)** |
 | sehir | VARCHAR | |
 | web_sitesi | VARCHAR | |
+
+### FIRMA_SEKTOR (çoktan çoğa ara tablo)
+| Sütun | Tür | Kısıt |
+|---|---|---|
+| firma_id | INTEGER | **FK → FIRMA**, bileşik PK'nin parçası |
+| sektor_id | INTEGER | **FK → SEKTOR**, bileşik PK'nin parçası |
+
+**PK:** (firma_id, sektor_id) – bir firma birden çok sektörde faaliyet gösterebilir, aynı sektör bir firmaya bir kez eklenir. Her firmanın **en az bir** sektörü olması uygulama katmanında (`validateSektorIds`) denetlenir; firma ve sektör satırları tek transaction içinde yazılır.
 
 ### STAJ
 | Sütun | Tür | Kısıt |
@@ -92,7 +99,8 @@ CHECK (
 
 | Alt tablo (FK sahibi) | FK sütunu | Üst tablo | Kardinalite | ON DELETE | ON UPDATE |
 |---|---|---|---|---|---|
-| FIRMA | sektor_id | SEKTOR | N : 1 | RESTRICT | RESTRICT |
+| FIRMA_SEKTOR | firma_id | FIRMA | N : 1 | CASCADE | RESTRICT |
+| FIRMA_SEKTOR | sektor_id | SEKTOR | N : 1 | RESTRICT | RESTRICT |
 | STAJ | firma_id | FIRMA | N : 1 | RESTRICT | RESTRICT |
 | KULLANICI | ogrenci_id | OGRENCI | 0..1 : 1 | CASCADE | RESTRICT |
 | KULLANICI | firma_id | FIRMA | N : 1 | CASCADE | RESTRICT |
@@ -104,12 +112,12 @@ CHECK (
 ## 3. Silme/güncelleme kurallarının gerekçesi
 
 - **RESTRICT (silme engellenir):** Başkalarının bağlı olduğu "ana" kayıtlar silinemez. Staj açmış firma, firması olan sektör ve öğrenci/staj tarafından kullanılan yetkinlik silinmeye çalışılınca sistem uyarır, kayıt silinmez (`FR-02` AC-02.3, `FR-04` AC-04.3).
-- **CASCADE (bağlı kayıtlar da silinir):** Kendi başına anlamı olmayan bağlı satırlar. Bir öğrenci silinince onun yetkinlik atamaları ve hesabı, bir staj silinince onun gerekli yetkinlik satırları da silinir.
+- **CASCADE (bağlı kayıtlar da silinir):** Kendi başına anlamı olmayan bağlı satırlar. Bir öğrenci silinince onun yetkinlik atamaları ve hesabı, bir firma silinince sektör eşleşmeleri, bir staj silinince onun gerekli yetkinlik satırları da silinir.
 - **ON UPDATE RESTRICT:** Birincil anahtarlar yapay (id) olduğu ve değişmediği için güncelleme senaryosu yoktur.
 
 ## 4. Öneri: dizinler (index)
 
-JOIN ve filtre sorgularını hızlandırmak için yabancı anahtar sütunlarına dizin önerilir: `FIRMA(sektor_id)`, `STAJ(firma_id)`, `OGRENCI_YETKINLIK(yetkinlik_id)`, `STAJ_YETKINLIK(yetkinlik_id)`. Birincil anahtar ve UNIQUE sütunlar zaten dizinlenir. Veri tabanı seçilince `schema.sql` içine yazılır.
+JOIN ve filtre sorgularını hızlandırmak için yabancı anahtar sütunlarına dizin önerilir: `FIRMA_SEKTOR(sektor_id)`, `STAJ(firma_id)`, `OGRENCI_YETKINLIK(yetkinlik_id)`, `STAJ_YETKINLIK(yetkinlik_id)`. Birincil anahtar ve UNIQUE sütunlar zaten dizinlenir. Veri tabanı seçilince `schema.sql` içine yazılır.
 
 ## 5. Açık noktalar
 

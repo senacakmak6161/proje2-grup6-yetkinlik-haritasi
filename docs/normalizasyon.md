@@ -10,7 +10,8 @@ Bu belge `sema-v1.md` içindeki şemanın 1NF, 2NF ve 3NF'e uygunluğunu göster
 | Tablo | Anahtar(lar) | İşlevsel bağımlılıklar |
 |---|---|---|
 | SEKTOR | PK: sektor_id · aday: ad | sektor_id → ad, aciklama · ad → sektor_id |
-| FIRMA | PK: firma_id · aday: ad | firma_id → ad, sektor_id, sehir, web_sitesi · ad → firma_id |
+| FIRMA | PK: firma_id · aday: ad | firma_id → ad, sehir, web_sitesi · ad → firma_id |
+| FIRMA_SEKTOR | PK: (firma_id, sektor_id) | Anahtar dışı sütun yok (tüm sütunlar anahtarın parçası) |
 | STAJ | PK: staj_id | staj_id → firma_id, baslik, aciklama, durum |
 | YETKINLIK | PK: yetkinlik_id · aday: ad | yetkinlik_id → ad, kategori, aciklama · ad → yetkinlik_id |
 | OGRENCI | PK: ogrenci_id · aday: eposta | ogrenci_id → ad, soyad, eposta, bolum, sinif · eposta → ogrenci_id |
@@ -40,7 +41,7 @@ Bu hücre üç değer ve üç seviye birden taşır (çok değerli alan). `yetki
 | 1 | SQL | 4 |
 | 1 | Git | 2 |
 
-Aynı çözüm pozisyonun gerekli yetkinlikleri için de uygulandı (`STAJ_YETKINLIK`). Ad ve soyad da tek sütunda birleştirilmeyip `ad` ve `soyad` olarak ayrıldı.
+Aynı çözüm pozisyonun gerekli yetkinlikleri (`STAJ_YETKINLIK`) ve firmanın sektörleri (`FIRMA_SEKTOR`) için de uygulandı. Bir firmanın sektörlerini `FIRMA` tablosunda "Finans, Yazılım" gibi tek hücrede ya da `sektor1`, `sektor2` sütunlarıyla tutmak 1NF'i bozardı. Ad ve soyad da tek sütunda birleştirilmeyip `ad` ve `soyad` olarak ayrıldı.
 
 **Sonuç:** Tüm tablolar 1NF'e uygundur.
 
@@ -48,12 +49,13 @@ Aynı çözüm pozisyonun gerekli yetkinlikleri için de uygulandı (`STAJ_YETKI
 
 **Kural:** 1NF'e uygun olmalı ve anahtar olmayan her sütun, **bileşik anahtarın tamamına** bağlı olmalıdır (anahtarın yalnızca bir parçasına değil).
 
-Bileşik anahtarlı yalnızca iki tablo vardır:
+Bileşik anahtarlı üç tablo vardır:
 
 | Tablo | Anahtar dışı sütun | Bağımlılık | Kısmi bağımlılık var mı? |
 |---|---|---|---|
 | OGRENCI_YETKINLIK | seviye | (ogrenci_id, yetkinlik_id) → seviye. Seviye hem öğrenciye hem yetkinliğe bağlı. | Hayır |
 | STAJ_YETKINLIK | min_seviye | (staj_id, yetkinlik_id) → min_seviye. Minimum seviye hem staja hem yetkinliğe bağlı. | Hayır |
+| FIRMA_SEKTOR | — | Anahtar dışı sütun yok. | Hayır (olamaz) |
 
 **Olası sorun:** Bu tablolara yetkinliğin adını (`yetkinlik_adi`) eklemek. Ad yalnızca `yetkinlik_id`'ye bağlı olurdu, yani anahtarın bir parçasına, bu da 2NF ihlali ve her satırda tekrar yaratırdı. Ad yalnızca `YETKINLIK` tablosunda tutuluyor.
 
@@ -67,7 +69,7 @@ Diğer tüm tabloların anahtarı tek sütundur, kısmi bağımlılık olamaz.
 
 | Olası sorun | Zincir | Çözüm |
 |---|---|---|
-| `FIRMA` içinde `sektor_adi` tutmak | firma_id → sektor_id → sektor_adi | Sektör adı yalnızca `SEKTOR` tablosunda; `FIRMA` sadece `sektor_id` (FK) tutar |
+| `FIRMA_SEKTOR` içinde `sektor_adi` tutmak | (firma_id, sektor_id) → sektor_id → sektor_adi | Sektör adı yalnızca `SEKTOR` tablosunda; ara tablo sadece `sektor_id` (FK) tutar |
 | `STAJ` içinde `firma_adi` tutmak | staj_id → firma_id → firma_adi | Firma adı yalnızca `FIRMA` tablosunda; `STAJ` sadece `firma_id` (FK) tutar |
 | `OGRENCI_YETKINLIK` içinde `yetkinlik_kategori` tutmak | (ogrenci_id, yetkinlik_id) → yetkinlik_id → kategori | Kategori yalnızca `YETKINLIK` tablosunda |
 
@@ -96,6 +98,7 @@ Bu sütunlar serbest metindir ve başka hiçbir sütun bunlara bağlı değildir
 |---|:---:|:---:|:---:|:---:|
 | SEKTOR | ✅ | ✅ | ✅ | ✅ |
 | FIRMA | ✅ | ✅ | ✅ | ✅ |
+| FIRMA_SEKTOR | ✅ | ✅ | ✅ | ✅ |
 | STAJ | ✅ | ✅ | ✅ | ✅ |
 | YETKINLIK | ✅ | ✅ | ✅ | ✅ |
 | OGRENCI | ✅ | ✅ | ✅ | ✅ |

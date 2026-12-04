@@ -7,6 +7,32 @@ import {
   renderStackedGapChart,
 } from './charts.js';
 
+// Firma formlarında sektör seçimi: birden çok sektör işaretlenebilir (firma_sektor ara tablosu).
+function selectedSektorIds(values = {}) {
+  const v = values.sektor_ids ?? values.sektor_id;
+  const list = Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v];
+  return list.map(String);
+}
+
+function renderSektorCheckboxes(sektorler, values, hasError = false) {
+  const selected = new Set(selectedSektorIds(values));
+  const items = sektorler
+    .map(
+      (s) => `<label class="sektor-secenek">
+            <input type="checkbox" name="sektor_id" value="${escapeHtml(s.sektor_id)}" ${selected.has(String(s.sektor_id)) ? 'checked' : ''} />
+            <span>${escapeHtml(s.ad)}</span>
+          </label>`
+    )
+    .join('');
+  return `<div class="sektor-secim${hasError ? ' input-error' : ''}" role="group" aria-label="Sektörler">${items}</div>`;
+}
+
+function renderSektorTags(names) {
+  const list = Array.isArray(names) ? names : String(names || '').split(', ').filter(Boolean);
+  if (list.length === 0) return '<span class="text-muted">—</span>';
+  return list.map((ad) => `<span class="tag">${escapeHtml(ad)}</span>`).join(' ');
+}
+
 export function escapeHtml(value) {
   if (value === null || value === undefined) return '';
   return String(value)
@@ -433,12 +459,7 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
 
 export function renderRegisterPage({ values = {}, errorMessage = '', errorList = [], sektorler = [] }) {
   const rol = ['ogrenci', 'firma', 'danisman'].includes(values.rol) ? values.rol : 'ogrenci';
-  const sektorOptions = sektorler
-    .map(
-      (s) =>
-        `<option value="${s.sektor_id}" ${String(values.sektor_id) === String(s.sektor_id) ? 'selected' : ''}>${escapeHtml(s.ad)}</option>`
-    )
-    .join('');
+  const sektorSecimi = renderSektorCheckboxes(sektorler, values);
 
   return `<!DOCTYPE html>
 <html lang="tr">
@@ -527,11 +548,9 @@ export function renderRegisterPage({ values = {}, errorMessage = '', errorList =
             </div>
             <div class="form-row-2">
               <div class="form-group">
-                <label for="sektor_id" class="form-label">Sektör <span class="req">*</span></label>
-                <select id="sektor_id" name="sektor_id" class="form-control">
-                  <option value="">Seçiniz</option>
-                  ${sektorOptions}
-                </select>
+                <div class="form-label">Sektörler <span class="req">*</span></div>
+                ${sektorSecimi}
+                <div class="form-hint">Firmanızın faaliyet gösterdiği tüm sektörleri işaretleyin.</div>
               </div>
               <div class="form-group">
                 <label for="sehir" class="form-label">Şehir</label>
@@ -1156,7 +1175,7 @@ export function renderFirmaList({ items, user, successMessage, errorMessage }) {
           <tr>
             <td class="col-id">#${escapeHtml(item.firma_id)}</td>
             <td><a href="/firmalar/${escapeHtml(item.firma_id)}"><strong>${escapeHtml(item.ad)}</strong></a></td>
-            <td><span class="tag">${escapeHtml(item.sektor_ad)}</span></td>
+            <td>${renderSektorTags(item.sektor_adlari ?? item.sektor_ad)}</td>
             <td>${item.sehir ? escapeHtml(item.sehir) : '<span class="text-muted">—</span>'}</td>
             <td>${item.web_sitesi ? `<code>${escapeHtml(item.web_sitesi)}</code>` : '<span class="text-muted">—</span>'}</td>
             <td>
@@ -1274,8 +1293,15 @@ export function renderFirmaDetail({ detail, user }) {
         <table class="meta-table">
           <tbody>
             <tr><th>Firma Adı</th><td><strong>${escapeHtml(firma.ad)}</strong></td></tr>
-            <tr><th>Sektör</th><td><span class="tag">${escapeHtml(firma.sektor_ad)}</span></td></tr>
-            <tr><th>Faaliyet Alanı</th><td>${firma.sektor_aciklama ? escapeHtml(firma.sektor_aciklama) : '<span class="text-muted">—</span>'}</td></tr>
+            <tr><th>Sektörler</th><td>${renderSektorTags((firma.sektorler || []).map((s) => s.ad))}</td></tr>
+            <tr><th>Faaliyet Alanı</th><td>${
+              (firma.sektorler || []).some((s) => s.aciklama)
+                ? (firma.sektorler || [])
+                    .filter((s) => s.aciklama)
+                    .map((s) => `<div><strong>${escapeHtml(s.ad)}:</strong> ${escapeHtml(s.aciklama)}</div>`)
+                    .join('')
+                : '<span class="text-muted">—</span>'
+            }</td></tr>
             <tr><th>Şehir</th><td>${firma.sehir ? escapeHtml(firma.sehir) : '<span class="text-muted">Belirtilmemiş</span>'}</td></tr>
             <tr><th>Web Sitesi</th><td>${firma.web_sitesi ? `<code>${escapeHtml(firma.web_sitesi)}</code>` : '<span class="text-muted">Belirtilmemiş</span>'}</td></tr>
             <tr><th>Staj İlanları</th><td>${escapeHtml(stajlar.length)} toplam · ${escapeHtml(openCount)} açık</td></tr>
@@ -1317,13 +1343,7 @@ export function renderFirmaForm({ mode = 'create', id = null, values = {}, sekto
   const isEdit = mode === 'edit';
   const title = isEdit ? 'Firma Düzenle' : 'Yeni Firma';
   const action = isEdit ? `/firmalar/${escapeHtml(id)}/duzenle` : '/firmalar';
-  const selectedSektor = values.sektor_id ? String(values.sektor_id) : '';
-  const sektorOptions = sektorler
-    .map(
-      (s) =>
-        `<option value="${escapeHtml(s.sektor_id)}" ${selectedSektor === String(s.sektor_id) ? 'selected' : ''}>${escapeHtml(s.ad)}</option>`
-    )
-    .join('');
+  const sektorSecimi = renderSektorCheckboxes(sektorler, values, Boolean(fieldErrors.sektor_id));
 
   const content = `
     <div class="page-head">
@@ -1339,11 +1359,9 @@ export function renderFirmaForm({ mode = 'create', id = null, values = {}, sekto
       </div>
 
       <div class="form-group">
-        <label for="sektor_id" class="form-label">Sektör <span class="req">*</span></label>
-        <select id="sektor_id" name="sektor_id" class="form-control ${fieldErrors.sektor_id ? 'input-error' : ''}">
-          <option value="">Seçin</option>
-          ${sektorOptions}
-        </select>
+        <div class="form-label">Sektörler <span class="req">*</span></div>
+        ${sektorSecimi}
+        <div class="form-hint">Birden fazla sektör seçebilirsiniz.</div>
         ${fieldErrors.sektor_id ? `<div class="field-error">${escapeHtml(fieldErrors.sektor_id)}</div>` : ''}
       </div>
 

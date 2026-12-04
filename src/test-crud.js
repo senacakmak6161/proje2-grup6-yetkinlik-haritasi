@@ -32,20 +32,44 @@ async function run() {
 
   const firmalar = await firmaRepo.list();
   assert.ok(firmalar.length > 0, 'seed.sql yüklenmiş olmalı');
-  const sektorId = firmalar[0].sektor_id;
+  const sektorIds = [...new Set(firmalar.flatMap((f) => f.sektor_ids))];
+  assert.ok(sektorIds.length >= 2, 'seed.sql en az iki farklı sektör içermeli');
 
   const createdFirma = await firmaRepo.create({
     ad: 'Test Firma A.Ş.',
-    sektor_id: sektorId,
+    sektor_ids: [sektorIds[0]],
     sehir: 'Trabzon',
     web_sitesi: 'https://test-firma.example',
   });
   await firmaRepo.update(createdFirma.firma_id, {
     ad: 'Test Firma A.Ş.',
-    sektor_id: sektorId,
+    sektor_ids: [sektorIds[0], sektorIds[1]],
     sehir: 'İstanbul',
     web_sitesi: null,
   });
+  const guncelFirma = await firmaRepo.getById(createdFirma.firma_id);
+  assert.deepEqual(
+    [...guncelFirma.sektor_ids].sort((a, b) => a - b),
+    [sektorIds[0], sektorIds[1]].sort((a, b) => a - b),
+    'Firma birden çok sektöre bağlanabilmeli'
+  );
+  console.log('OK - Firmaya birden çok sektör atama');
+
+  await expectError(
+    () => firmaRepo.create({ ad: 'Sektörsüz Firma', sektor_ids: [], sehir: null, web_sitesi: null }),
+    'VALIDATION_ERROR',
+    'Sektörsüz firma engeli'
+  );
+  await expectError(
+    () => firmaRepo.create({ ad: 'Hayali Sektörlü Firma', sektor_ids: [999999], sehir: null, web_sitesi: null }),
+    'FOREIGN_KEY_CONFLICT',
+    'Olmayan sektör engeli'
+  );
+  assert.equal(
+    (await firmaRepo.list()).some((f) => f.ad === 'Hayali Sektörlü Firma'),
+    false,
+    'Hatalı sektörle firma eklenmemeli (transaction geri alınmalı)'
+  );
 
   const createdStaj = await stajRepo.create({
     firma_id: createdFirma.firma_id,

@@ -41,28 +41,65 @@ function mapPgError(err, entityLabel) {
   }
 }
 
+// Firma–sektör ilişkisi firma_sektor ara tablosunda tutulur (çoktan çoğa).
+// Aşağıdaki alt sorgular bir firmanın sektörlerini tek satırda döndürür;
+// `firmaIdExpr` dış sorgudaki firma kimliği ifadesidir (ör. f.firma_id, st.firma_id).
+export function sektorIdsSql(firmaIdExpr) {
+  return `COALESCE((SELECT ARRAY_AGG(fs.sektor_id ORDER BY fs.sektor_id)
+           FROM firma_sektor fs WHERE fs.firma_id = ${firmaIdExpr}), '{}')`;
+}
+
+export function sektorAdSql(firmaIdExpr) {
+  return `COALESCE((SELECT STRING_AGG(s.ad, ', ' ORDER BY s.ad)
+           FROM firma_sektor fs JOIN sektor s ON s.sektor_id = fs.sektor_id
+           WHERE fs.firma_id = ${firmaIdExpr}), '')`;
+}
+
+// Firmanın sektörlerini verilen listeyle değiştirir (aynı transaction içinde çağrılır).
+export async function replaceFirmaSektorleri(client, firmaId, sektorIds) {
+  await client.query(`DELETE FROM firma_sektor WHERE firma_id = $1`, [firmaId]);
+  await client.query(
+    `INSERT INTO firma_sektor (firma_id, sektor_id)
+     SELECT $1, UNNEST($2::int[])`,
+    [firmaId, sektorIds]
+  );
+}
+
 export const firmaRepo = {
   async create(input) {
+    let client;
     try {
       const d = validateFirmaInput(input);
-      const { rows } = await pool.query(
-        `INSERT INTO firma (ad, sektor_id, sehir, web_sitesi)
-         VALUES ($1, $2, $3, $4)
-         RETURNING firma_id, ad, sektor_id, sehir, web_sitesi`,
-        [d.ad, d.sektor_id, d.sehir, d.web_sitesi]
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `INSERT INTO firma (ad, sehir, web_sitesi)
+         VALUES ($1, $2, $3)
+         RETURNING firma_id, ad, sehir, web_sitesi`,
+        [d.ad, d.sehir, d.web_sitesi]
       );
-      return rows[0];
+      await replaceFirmaSektorleri(client, rows[0].firma_id, d.sektor_ids);
+      await client.query('COMMIT');
+      return { ...rows[0], sektor_ids: d.sektor_ids };
     } catch (err) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
       throw mapPgError(err, 'Firma');
+    } finally {
+      if (client) client.release();
     }
   },
 
   async list() {
     try {
       const { rows } = await pool.query(
-        `SELECT f.firma_id, f.ad, f.sektor_id, s.ad AS sektor_ad, f.sehir, f.web_sitesi
+        `SELECT f.firma_id, f.ad,
+                ${sektorIdsSql('f.firma_id')} AS sektor_ids,
+                ${sektorAdSql('f.firma_id')} AS sektor_ad,
+                COALESCE((SELECT ARRAY_AGG(s.ad ORDER BY s.ad)
+                          FROM firma_sektor fs JOIN sektor s ON s.sektor_id = fs.sektor_id
+                          WHERE fs.firma_id = f.firma_id), '{}') AS sektor_adlari,
+                f.sehir, f.web_sitesi
          FROM firma f
-         JOIN sektor s ON s.sektor_id = f.sektor_id
          ORDER BY f.firma_id ASC`
       );
       return rows;
@@ -75,8 +112,10 @@ export const firmaRepo = {
     try {
       const validId = validateId(id, 'firma_id');
       const { rows } = await pool.query(
-        `SELECT firma_id, ad, sektor_id, sehir, web_sitesi
-         FROM firma WHERE firma_id = $1`,
+        `SELECT f.firma_id, f.ad,
+                ${sektorIdsSql('f.firma_id')} AS sektor_ids,
+                f.sehir, f.web_sitesi
+         FROM firma f WHERE f.firma_id = $1`,
         [validId]
       );
       return rows[0] || null;
@@ -86,22 +125,30 @@ export const firmaRepo = {
   },
 
   async update(id, input) {
+    let client;
     try {
       const validId = validateId(id, 'firma_id');
       const d = validateFirmaInput(input);
-      const { rows } = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const { rows } = await client.query(
         `UPDATE firma
-         SET ad = $1, sektor_id = $2, sehir = $3, web_sitesi = $4
-         WHERE firma_id = $5
-         RETURNING firma_id, ad, sektor_id, sehir, web_sitesi`,
-        [d.ad, d.sektor_id, d.sehir, d.web_sitesi, validId]
+         SET ad = $1, sehir = $2, web_sitesi = $3
+         WHERE firma_id = $4
+         RETURNING firma_id, ad, sehir, web_sitesi`,
+        [d.ad, d.sehir, d.web_sitesi, validId]
       );
       if (!rows[0]) {
         throw new AppError('Güncellenecek firma bulunamadı.', 'NOT_FOUND', 404);
       }
-      return rows[0];
+      await replaceFirmaSektorleri(client, validId, d.sektor_ids);
+      await client.query('COMMIT');
+      return { ...rows[0], sektor_ids: d.sektor_ids };
     } catch (err) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
       throw mapPgError(err, 'Firma güncelleme');
+    } finally {
+      if (client) client.release();
     }
   },
 
