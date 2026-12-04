@@ -169,15 +169,29 @@ export const firmaRepo = {
   },
 };
 
+// Tarih sütunları metin (YYYY-AA-GG) olarak döndürülür; saat dilimi kayması olmaz.
+export const STAJ_TARIH_SQL = `TO_CHAR(st.son_basvuru_tarihi, 'YYYY-MM-DD') AS son_basvuru_tarihi,
+                TO_CHAR(st.baslangic_tarihi, 'YYYY-MM-DD') AS baslangic_tarihi,
+                TO_CHAR(st.bitis_tarihi, 'YYYY-MM-DD') AS bitis_tarihi,
+                st.kontenjan`;
+
+const STAJ_RETURNING = `staj_id, firma_id, baslik, aciklama, durum,
+                   TO_CHAR(son_basvuru_tarihi, 'YYYY-MM-DD') AS son_basvuru_tarihi,
+                   TO_CHAR(baslangic_tarihi, 'YYYY-MM-DD') AS baslangic_tarihi,
+                   TO_CHAR(bitis_tarihi, 'YYYY-MM-DD') AS bitis_tarihi,
+                   kontenjan`;
+
 export const stajRepo = {
   async create(input) {
     try {
       const d = validateStajInput(input);
       const { rows } = await pool.query(
-        `INSERT INTO staj (firma_id, baslik, aciklama, durum)
-         VALUES ($1, $2, $3, $4)
-         RETURNING staj_id, firma_id, baslik, aciklama, durum`,
-        [d.firma_id, d.baslik, d.aciklama, d.durum]
+        `INSERT INTO staj (firma_id, baslik, aciklama, durum,
+                           son_basvuru_tarihi, baslangic_tarihi, bitis_tarihi, kontenjan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING ${STAJ_RETURNING}`,
+        [d.firma_id, d.baslik, d.aciklama, d.durum,
+         d.son_basvuru_tarihi, d.baslangic_tarihi, d.bitis_tarihi, d.kontenjan]
       );
       return rows[0];
     } catch (err) {
@@ -188,7 +202,8 @@ export const stajRepo = {
   async list() {
     try {
       const { rows } = await pool.query(
-        `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, st.baslik, st.aciklama, st.durum
+        `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, st.baslik, st.aciklama, st.durum,
+                ${STAJ_TARIH_SQL}
          FROM staj st
          JOIN firma f ON f.firma_id = st.firma_id
          ORDER BY st.staj_id ASC`
@@ -203,7 +218,7 @@ export const stajRepo = {
     try {
       const validId = validateId(id, 'staj_id');
       const { rows } = await pool.query(
-        `SELECT staj_id, firma_id, baslik, aciklama, durum
+        `SELECT ${STAJ_RETURNING}
          FROM staj WHERE staj_id = $1`,
         [validId]
       );
@@ -219,10 +234,12 @@ export const stajRepo = {
       const d = validateStajInput(input);
       const { rows } = await pool.query(
         `UPDATE staj
-         SET firma_id = $1, baslik = $2, aciklama = $3, durum = $4
-         WHERE staj_id = $5
-         RETURNING staj_id, firma_id, baslik, aciklama, durum`,
-        [d.firma_id, d.baslik, d.aciklama, d.durum, validId]
+         SET firma_id = $1, baslik = $2, aciklama = $3, durum = $4,
+             son_basvuru_tarihi = $5, baslangic_tarihi = $6, bitis_tarihi = $7, kontenjan = $8
+         WHERE staj_id = $9
+         RETURNING ${STAJ_RETURNING}`,
+        [d.firma_id, d.baslik, d.aciklama, d.durum,
+         d.son_basvuru_tarihi, d.baslangic_tarihi, d.bitis_tarihi, d.kontenjan, validId]
       );
       if (!rows[0]) {
         throw new AppError('Güncellenecek staj bulunamadı.', 'NOT_FOUND', 404);

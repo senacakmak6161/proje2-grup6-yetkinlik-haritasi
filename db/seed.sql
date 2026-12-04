@@ -8,7 +8,7 @@
 --
 -- Boşluk analizi (FR-08) için beklenen örnek sonuçlar:
 --   Kerem Aydın - "Backend Stajyeri"       : karşılıyor Python, SQL (sınır değer 3=3);
---                                            eksik Git (1 < 2), Docker (hiç yok)
+--                                            eksik Git (1 < 2, zorunlu), Docker (hiç yok, tercih)
 --   Mert Demir - "Backend Stajyeri"        : tüm yetkinlikler karşılanıyor
 --   Elif Şahin - herhangi bir pozisyon     : tüm gerekli yetkinlikler eksik (yetkinliği yok)
 --   "Genel Staj"                           : gerekli yetkinlik tanımlı değil (AC-08.3)
@@ -48,18 +48,21 @@ FROM (VALUES
 JOIN firma f  ON f.ad = v.firma_ad
 JOIN sektor s ON s.ad = v.sektor_ad;
 
-INSERT INTO staj (firma_id, baslik, aciklama, durum)
-SELECT f.firma_id, v.baslik, v.aciklama, v.durum
+-- Tarihler: son başvuru, başlangıç, bitiş. NULL = belirtilmemiş.
+INSERT INTO staj (firma_id, baslik, aciklama, durum,
+                  son_basvuru_tarihi, baslangic_tarihi, bitis_tarihi, kontenjan)
+SELECT f.firma_id, v.baslik, v.aciklama, v.durum,
+       v.son_basvuru::date, v.baslangic::date, v.bitis::date, v.kontenjan
 FROM (VALUES
-    ('Kurgu Yazılım',         'Backend Stajyeri',          'Sunucu tarafı API ve veri tabanı geliştirme',     'Açık'),
-    ('Hayali Finans',         'Veri Analizi Stajyeri',     'Raporlama, SQL sorgulama ve veri analizi',        'Açık'),
-    ('Deneme Ticaret',        'Web Arayüz Stajyeri',       'Modern ön yüz bileşenleri geliştirme',            'Kapalı'),
-    ('Kurgu Yazılım',         'Genel Staj',                'Yetkinlik şartı tanımlanmamış genel başvuru',     'Açık'),
-    ('Poyraz Bulut',          'DevOps ve Bulut Stajyeri',  'Konteyner orkestrasyonu ve Linux sunucu yönetimi','Açık'),
-    ('Atlas Veri Sistemleri', 'Veri Mühendisliği Stajyeri','ETL akışları ve PostgreSQL optimizasyonu',        'Açık'),
-    ('Kalkan Siber',          'Siber Güvenlik Stajyeri',   'Linux sistem güvenliği ve zafiyet taraması',      'Açık'),
-    ('Deneme Ticaret',        'Full-Stack Stajyeri',       'Node.js ve JavaScript ile e-ticaret modülleri',   'Açık')
-) AS v (firma_ad, baslik, aciklama, durum)
+    ('Kurgu Yazılım',         'Backend Stajyeri',          'Sunucu tarafı API ve veri tabanı geliştirme',     'Açık',   '2027-05-15', '2027-07-01', '2027-08-27', 2),
+    ('Hayali Finans',         'Veri Analizi Stajyeri',     'Raporlama, SQL sorgulama ve veri analizi',        'Açık',   '2027-05-31', '2027-07-05', '2027-08-30', 1),
+    ('Deneme Ticaret',        'Web Arayüz Stajyeri',       'Modern ön yüz bileşenleri geliştirme',            'Kapalı', '2026-11-01', '2027-02-01', '2027-03-26', 1),
+    ('Kurgu Yazılım',         'Genel Staj',                'Yetkinlik şartı tanımlanmamış genel başvuru',     'Açık',   NULL,         NULL,         NULL,         NULL),
+    ('Poyraz Bulut',          'DevOps ve Bulut Stajyeri',  'Konteyner orkestrasyonu ve Linux sunucu yönetimi','Açık',   '2027-04-30', '2027-06-21', '2027-08-13', 1),
+    ('Atlas Veri Sistemleri', 'Veri Mühendisliği Stajyeri','ETL akışları ve PostgreSQL optimizasyonu',        'Açık',   '2027-05-15', '2027-07-01', '2027-09-10', 2),
+    ('Kalkan Siber',          'Siber Güvenlik Stajyeri',   'Linux sistem güvenliği ve zafiyet taraması',      'Açık',   '2027-06-15', '2027-07-12', '2027-09-03', 1),
+    ('Deneme Ticaret',        'Full-Stack Stajyeri',       'Node.js ve JavaScript ile e-ticaret modülleri',   'Açık',   '2027-05-31', '2027-07-01', '2027-08-27', 3)
+) AS v (firma_ad, baslik, aciklama, durum, son_basvuru, baslangic, bitis, kontenjan)
 JOIN firma f ON f.ad = v.firma_ad;
 
 -- 'Kotlin' bilerek hiçbir yerde kullanılmaz (silinebilen yetkinlik testi).
@@ -75,6 +78,10 @@ INSERT INTO yetkinlik (ad, kategori, aciklama) VALUES
     ('Linux',           'Sistem',           'Sunucu yönetimi ve kabuk betikleri'),
     ('Takım çalışması', 'Genel beceri',     'Çevik süreçler ve ekip içi iletişim');
 
+INSERT INTO danisman (ad, soyad, eposta, unvan, bolum) VALUES
+    ('Ayşe',  'Yılmaz', 'danisman@okul.example',  'Dr. Öğr. Üyesi', 'Yazılım Geliştirme'),
+    ('Hakan', 'Öztürk', 'danisman2@okul.example', 'Öğr. Gör.',      'Bilgisayar Mühendisliği');
+
 INSERT INTO ogrenci (ad, soyad, eposta, bolum, sinif) VALUES
     ('Kerem',  'Aydın',  'kerem.aydin@okul.example',  'Yazılım Geliştirme',       3),
     ('Zeynep', 'Kaya',   'zeynep.kaya@okul.example',  'Bilgisayar Programcılığı', 2),
@@ -85,9 +92,26 @@ INSERT INTO ogrenci (ad, soyad, eposta, bolum, sinif) VALUES
     ('Defne',  'Yıldız', 'defne.yildiz@okul.example', 'Bilgisayar Mühendisliği',  2),
     ('Burak',  'Koç',    'burak.koc@okul.example',    'Yönetim Bilişim Sistemleri', 3);
 
--- Danışman hesabı (bağlantısız)
-INSERT INTO kullanici (eposta, parola_ozeti, rol) VALUES
-    ('danisman@okul.example', 'SENTETIK-OZET-GECERSIZ-danisman', 'danisman');
+-- Öğrenci–danışman eşleşmeleri (her öğrencinin en fazla bir danışmanı vardır)
+UPDATE ogrenci o
+SET danisman_id = d.danisman_id
+FROM (VALUES
+    ('kerem.aydin@okul.example',  'danisman@okul.example'),
+    ('zeynep.kaya@okul.example',  'danisman@okul.example'),
+    ('mert.demir@okul.example',   'danisman@okul.example'),
+    ('elif.sahin@okul.example',   'danisman@okul.example'),
+    ('burak.koc@okul.example',    'danisman@okul.example'),
+    ('selin.arslan@okul.example', 'danisman2@okul.example'),
+    ('emre.celik@okul.example',   'danisman2@okul.example'),
+    ('defne.yildiz@okul.example', 'danisman2@okul.example')
+) AS v (ogrenci_eposta, danisman_eposta)
+JOIN danisman d ON d.eposta = v.danisman_eposta
+WHERE o.eposta = v.ogrenci_eposta;
+
+-- Danışman hesapları
+INSERT INTO kullanici (eposta, parola_ozeti, rol, danisman_id)
+SELECT eposta, 'SENTETIK-OZET-GECERSIZ-danisman', 'danisman', danisman_id
+FROM danisman;
 
 -- Öğrenci hesapları (Elif'in hesabı bilerek yok: 1 : 0..1 ilişkisi)
 INSERT INTO kullanici (eposta, parola_ozeti, rol, ogrenci_id)
@@ -102,16 +126,16 @@ WHERE eposta IN ('kerem.aydin@okul.example',
                  'burak.koc@okul.example');
 
 -- Firma temsilcisi hesapları (bir firmanın birden çok hesabı olabilir)
-INSERT INTO kullanici (eposta, parola_ozeti, rol, firma_id)
-SELECT v.eposta, 'SENTETIK-OZET-GECERSIZ-firma', 'firma', f.firma_id
+INSERT INTO kullanici (eposta, parola_ozeti, rol, firma_id, ad_soyad)
+SELECT v.eposta, 'SENTETIK-OZET-GECERSIZ-firma', 'firma', f.firma_id, v.ad_soyad
 FROM (VALUES
-    ('temsilci1@kurgu-yazilim.example', 'Kurgu Yazılım'),
-    ('temsilci2@kurgu-yazilim.example', 'Kurgu Yazılım'),
-    ('temsilci1@hayali-finans.example', 'Hayali Finans'),
-    ('temsilci1@atlas-veri.example',    'Atlas Veri Sistemleri'),
-    ('temsilci1@kalkan-siber.example',  'Kalkan Siber'),
-    ('temsilci1@poyraz-bulut.example',  'Poyraz Bulut')
-) AS v (eposta, firma_ad)
+    ('temsilci1@kurgu-yazilim.example', 'Kurgu Yazılım',         'Can Erdem'),
+    ('temsilci2@kurgu-yazilim.example', 'Kurgu Yazılım',         'Deniz Acar'),
+    ('temsilci1@hayali-finans.example', 'Hayali Finans',         'Gizem Tuna'),
+    ('temsilci1@atlas-veri.example',    'Atlas Veri Sistemleri', 'Okan Bulut'),
+    ('temsilci1@kalkan-siber.example',  'Kalkan Siber',          'Ece Karaca'),
+    ('temsilci1@poyraz-bulut.example',  'Poyraz Bulut',          'Barış Sezer')
+) AS v (eposta, firma_ad, ad_soyad)
 JOIN firma f ON f.ad = v.firma_ad;
 
 INSERT INTO ogrenci_yetkinlik (ogrenci_id, yetkinlik_id, seviye)
@@ -150,8 +174,15 @@ FROM (VALUES
 JOIN ogrenci   o ON o.eposta = v.eposta
 JOIN yetkinlik y ON y.ad     = v.yetkinlik_ad;
 
-INSERT INTO staj_yetkinlik (staj_id, yetkinlik_id, min_seviye)
-SELECT s.staj_id, y.yetkinlik_id, v.min_seviye
+-- zorunlu = FALSE olan satırlar 'tercih sebebi' yetkinliklerdir.
+INSERT INTO staj_yetkinlik (staj_id, yetkinlik_id, min_seviye, zorunlu)
+SELECT s.staj_id, y.yetkinlik_id, v.min_seviye,
+       NOT ((v.firma_ad, v.baslik, v.yetkinlik_ad) IN (
+           ('Kurgu Yazılım',  'Backend Stajyeri',        'Docker'),
+           ('Hayali Finans',  'Veri Analizi Stajyeri',   'Takım çalışması'),
+           ('Kalkan Siber',   'Siber Güvenlik Stajyeri', 'Python'),
+           ('Deneme Ticaret', 'Full-Stack Stajyeri',     'Git')
+       ))
 FROM (VALUES
     ('Kurgu Yazılım',         'Backend Stajyeri',           'Python',          3),
     ('Kurgu Yazılım',         'Backend Stajyeri',           'SQL',             3),
@@ -177,5 +208,21 @@ FROM (VALUES
 JOIN firma     f ON f.ad = v.firma_ad
 JOIN staj      s ON s.firma_id = f.firma_id AND s.baslik = v.baslik
 JOIN yetkinlik y ON y.ad = v.yetkinlik_ad;
+
+-- Örnek başvurular
+INSERT INTO basvuru (ogrenci_id, staj_id, durum, basvuru_tarihi)
+SELECT o.ogrenci_id, s.staj_id, v.durum, v.tarih::date
+FROM (VALUES
+    ('kerem.aydin@okul.example',  'Kurgu Yazılım',         'Backend Stajyeri',           'Beklemede', '2026-11-18'),
+    ('mert.demir@okul.example',   'Kurgu Yazılım',         'Backend Stajyeri',           'Kabul',     '2026-11-10'),
+    ('selin.arslan@okul.example', 'Atlas Veri Sistemleri', 'Veri Mühendisliği Stajyeri', 'Beklemede', '2026-11-20'),
+    ('emre.celik@okul.example',   'Poyraz Bulut',          'DevOps ve Bulut Stajyeri',   'Kabul',     '2026-11-05'),
+    ('burak.koc@okul.example',    'Hayali Finans',         'Veri Analizi Stajyeri',      'Red',       '2026-11-12'),
+    ('zeynep.kaya@okul.example',  'Deneme Ticaret',        'Full-Stack Stajyeri',        'Beklemede', '2026-11-25'),
+    ('defne.yildiz@okul.example', 'Deneme Ticaret',        'Full-Stack Stajyeri',        'Beklemede', '2026-11-27')
+) AS v (eposta, firma_ad, baslik, durum, tarih)
+JOIN ogrenci o ON o.eposta = v.eposta
+JOIN firma   f ON f.ad = v.firma_ad
+JOIN staj    s ON s.firma_id = f.firma_id AND s.baslik = v.baslik;
 
 COMMIT;

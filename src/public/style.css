@@ -1794,3 +1794,46 @@ textarea.form-control {
   font-size: 12px;
   color: var(--ink-2);
 }
+
+/* Zorunlu / tercih yetkinlik etiketi */
+.tag-zorunlu {
+  background-color: var(--err-bg);
+  color: var(--err);
+}
+
+.tag-tercih {
+  background-color: #eff6ff;
+  color: var(--brand);
+}
+
+/* Başvuru durum rozeti */
+.durum-rozet {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.durum-beklemede {
+  background-color: var(--warn-bg);
+  color: var(--warn);
+}
+
+.durum-kabul {
+  background-color: var(--ok-bg);
+  color: var(--ok);
+}
+
+.durum-red {
+  background-color: var(--err-bg);
+  color: var(--err);
+}
+
+.basvuru-ozet {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}

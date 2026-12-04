@@ -1,5 +1,5 @@
 import { pool } from './db.js';
-import { AppError, sektorAdSql } from './repositories.js';
+import { AppError, sektorAdSql, STAJ_TARIH_SQL } from './repositories.js';
 import { ValidationError, validateId } from './validate.js';
 
 function requireString(val, fieldName, maxLen) {
@@ -34,6 +34,11 @@ function requireIntInRange(val, fieldName, min, max) {
     throw new ValidationError(`${fieldName} ${min} ile ${max} arasında bir tam sayı olmalıdır.`);
   }
   return num;
+}
+
+function optionalId(val, fieldName) {
+  if (val === undefined || val === null || val === '') return null;
+  return validateId(val, fieldName);
 }
 
 function mapPgError(err, entityLabel) {
@@ -139,16 +144,58 @@ export const sektorRepo = {
   },
 };
 
-export const ogrenciRepo = {
+// Danışman kapsamı: danisman_id verilirse yalnızca o danışmana bağlı öğrenciler döner.
+function danismanFilter(danisman_id, params, alias = 'o') {
+  if (danisman_id === undefined || danisman_id === null || danisman_id === '') return null;
+  params.push(validateId(danisman_id, 'danisman_id'));
+  return `${alias}.danisman_id = $${params.length}`;
+}
+
+export const danismanRepo = {
   async list() {
     try {
       const { rows } = await pool.query(
-        `SELECT o.ogrenci_id, o.ad, o.soyad, o.eposta, o.bolum, o.sinif,
+        `SELECT d.danisman_id, d.ad, d.soyad, d.eposta, d.unvan, d.bolum,
+                COUNT(o.ogrenci_id)::int AS ogrenci_sayisi
+         FROM danisman d
+         LEFT JOIN ogrenci o ON o.danisman_id = d.danisman_id
+         GROUP BY d.danisman_id
+         ORDER BY d.soyad ASC, d.ad ASC`
+      );
+      return rows;
+    } catch (err) {
+      throw mapPgError(err, 'Danışman listeleme');
+    }
+  },
+
+  async getById(id) {
+    try {
+      const validId = validateId(id, 'danisman_id');
+      const { rows } = await pool.query(
+        `SELECT danisman_id, ad, soyad, eposta, unvan, bolum FROM danisman WHERE danisman_id = $1`,
+        [validId]
+      );
+      return rows[0] || null;
+    } catch (err) {
+      throw mapPgError(err, 'Danışman');
+    }
+  },
+};
+
+export const ogrenciRepo = {
+  async list({ danisman_id } = {}) {
+    try {
+      const params = [];
+      const cond = danismanFilter(danisman_id, params);
+      const { rows } = await pool.query(
+        `SELECT o.ogrenci_id, o.ad, o.soyad, o.eposta, o.bolum, o.sinif, o.danisman_id,
                 COUNT(oy.yetkinlik_id)::int AS yetkinlik_sayisi
          FROM ogrenci o
          LEFT JOIN ogrenci_yetkinlik oy ON oy.ogrenci_id = o.ogrenci_id
-         GROUP BY o.ogrenci_id, o.ad, o.soyad, o.eposta, o.bolum, o.sinif
-         ORDER BY o.ogrenci_id ASC`
+         ${cond ? `WHERE ${cond}` : ''}
+         GROUP BY o.ogrenci_id, o.ad, o.soyad, o.eposta, o.bolum, o.sinif, o.danisman_id
+         ORDER BY o.ogrenci_id ASC`,
+        params
       );
       return rows;
     } catch (err) {
@@ -160,8 +207,12 @@ export const ogrenciRepo = {
     try {
       const validId = validateId(id, 'ogrenci_id');
       const { rows } = await pool.query(
-        `SELECT ogrenci_id, ad, soyad, eposta, bolum, sinif
-         FROM ogrenci WHERE ogrenci_id = $1`,
+        `SELECT o.ogrenci_id, o.ad, o.soyad, o.eposta, o.bolum, o.sinif, o.danisman_id,
+                CASE WHEN d.danisman_id IS NULL THEN NULL
+                     ELSE CONCAT_WS(' ', d.unvan, d.ad, d.soyad) END AS danisman_ad
+         FROM ogrenci o
+         LEFT JOIN danisman d ON d.danisman_id = o.danisman_id
+         WHERE o.ogrenci_id = $1`,
         [validId]
       );
       return rows[0] || null;
@@ -177,11 +228,12 @@ export const ogrenciRepo = {
       const eposta = requireString(input?.eposta, 'E-posta', 255);
       const bolum = requireString(input?.bolum, 'Bölüm', 150);
       const sinif = requireIntInRange(input?.sinif, 'Sınıf', 1, 4);
+      const danismanId = optionalId(input?.danisman_id, 'danisman_id');
       const { rows } = await pool.query(
-        `INSERT INTO ogrenci (ad, soyad, eposta, bolum, sinif)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING ogrenci_id, ad, soyad, eposta, bolum, sinif`,
-        [ad, soyad, eposta, bolum, sinif]
+        `INSERT INTO ogrenci (ad, soyad, eposta, bolum, sinif, danisman_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING ogrenci_id, ad, soyad, eposta, bolum, sinif, danisman_id`,
+        [ad, soyad, eposta, bolum, sinif, danismanId]
       );
       return rows[0];
     } catch (err) {
@@ -196,16 +248,17 @@ export const ogrenciRepo = {
     const eposta = requireString(input?.eposta, 'E-posta', 255).toLowerCase();
     const bolum = requireString(input?.bolum, 'Bölüm', 150);
     const sinif = requireIntInRange(input?.sinif, 'Sınıf', 1, 4);
+    const danismanId = optionalId(input?.danisman_id, 'danisman_id');
 
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const { rows } = await client.query(
         `UPDATE ogrenci
-         SET ad = $1, soyad = $2, eposta = $3, bolum = $4, sinif = $5
-         WHERE ogrenci_id = $6
-         RETURNING ogrenci_id, ad, soyad, eposta, bolum, sinif`,
-        [ad, soyad, eposta, bolum, sinif, validId]
+         SET ad = $1, soyad = $2, eposta = $3, bolum = $4, sinif = $5, danisman_id = $6
+         WHERE ogrenci_id = $7
+         RETURNING ogrenci_id, ad, soyad, eposta, bolum, sinif, danisman_id`,
+        [ad, soyad, eposta, bolum, sinif, danismanId, validId]
       );
       if (!rows[0]) {
         throw new AppError('Güncellenecek öğrenci bulunamadı.', 'NOT_FOUND', 404);
@@ -321,7 +374,11 @@ export const stajYetkinlikRepo = {
       const validId = validateId(stajId, 'staj_id');
       const { rows } = await pool.query(
         `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, ${sektorAdSql('st.firma_id')} AS sektor_ad,
-                st.baslik, st.aciklama, st.durum
+                st.baslik, st.aciklama, st.durum,
+                ${STAJ_TARIH_SQL},
+                (st.son_basvuru_tarihi IS NOT NULL AND st.son_basvuru_tarihi < CURRENT_DATE) AS suresi_doldu,
+                (SELECT COUNT(*)::int FROM basvuru b WHERE b.staj_id = st.staj_id) AS basvuru_sayisi,
+                (SELECT COUNT(*)::int FROM basvuru b WHERE b.staj_id = st.staj_id AND b.durum = 'Kabul') AS kabul_sayisi
          FROM staj st
          JOIN firma f ON f.firma_id = st.firma_id
          WHERE st.staj_id = $1`,
@@ -337,11 +394,11 @@ export const stajYetkinlikRepo = {
     try {
       const validId = validateId(stajId, 'staj_id');
       const { rows } = await pool.query(
-        `SELECT sy.staj_id, sy.yetkinlik_id, y.ad AS yetkinlik_ad, y.kategori, sy.min_seviye
+        `SELECT sy.staj_id, sy.yetkinlik_id, y.ad AS yetkinlik_ad, y.kategori, sy.min_seviye, sy.zorunlu
          FROM staj_yetkinlik sy
          JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
          WHERE sy.staj_id = $1
-         ORDER BY y.ad ASC`,
+         ORDER BY sy.zorunlu DESC, y.ad ASC`,
         [validId]
       );
       return rows;
@@ -350,16 +407,16 @@ export const stajYetkinlikRepo = {
     }
   },
 
-  async add(stajId, yetkinlikId, minSeviye) {
+  async add(stajId, yetkinlikId, minSeviye, zorunlu = true) {
     try {
       const sid = validateId(stajId, 'staj_id');
       const yid = validateId(yetkinlikId, 'yetkinlik_id');
       const lvl = requireIntInRange(minSeviye, 'Minimum seviye', 1, 5);
       const { rows } = await pool.query(
-        `INSERT INTO staj_yetkinlik (staj_id, yetkinlik_id, min_seviye)
-         VALUES ($1, $2, $3)
-         RETURNING staj_id, yetkinlik_id, min_seviye`,
-        [sid, yid, lvl]
+        `INSERT INTO staj_yetkinlik (staj_id, yetkinlik_id, min_seviye, zorunlu)
+         VALUES ($1, $2, $3, $4)
+         RETURNING staj_id, yetkinlik_id, min_seviye, zorunlu`,
+        [sid, yid, lvl, Boolean(zorunlu)]
       );
       return rows[0];
     } catch (err) {
@@ -367,17 +424,17 @@ export const stajYetkinlikRepo = {
     }
   },
 
-  async update(stajId, yetkinlikId, minSeviye) {
+  async update(stajId, yetkinlikId, minSeviye, zorunlu = true) {
     try {
       const sid = validateId(stajId, 'staj_id');
       const yid = validateId(yetkinlikId, 'yetkinlik_id');
       const lvl = requireIntInRange(minSeviye, 'Minimum seviye', 1, 5);
       const { rows } = await pool.query(
         `UPDATE staj_yetkinlik
-         SET min_seviye = $1
-         WHERE staj_id = $2 AND yetkinlik_id = $3
-         RETURNING staj_id, yetkinlik_id, min_seviye`,
-        [lvl, sid, yid]
+         SET min_seviye = $1, zorunlu = $2
+         WHERE staj_id = $3 AND yetkinlik_id = $4
+         RETURNING staj_id, yetkinlik_id, min_seviye, zorunlu`,
+        [lvl, Boolean(zorunlu), sid, yid]
       );
       if (!rows[0]) {
         throw new AppError('Güncellenecek pozisyon yetkinliği bulunamadı.', 'NOT_FOUND', 404);
@@ -431,6 +488,7 @@ export const karsilastirmaRepo = {
                 y.ad AS yetkinlik_ad,
                 y.kategori,
                 sy.min_seviye,
+                sy.zorunlu,
                 oy.seviye AS ogrenci_seviye
          FROM staj_yetkinlik sy
          JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
@@ -438,7 +496,7 @@ export const karsilastirmaRepo = {
                 ON oy.yetkinlik_id = sy.yetkinlik_id
                AND oy.ogrenci_id = $1
          WHERE sy.staj_id = $2
-         ORDER BY y.ad ASC`,
+         ORDER BY sy.zorunlu DESC, y.ad ASC`,
         [oid, sid]
       );
 
@@ -458,6 +516,10 @@ export const karsilastirmaRepo = {
 
       const toplam = rows.length;
       const uyumYuzdesi = toplam > 0 ? Math.round((karsilanan.length / toplam) * 100) : null;
+      // Zorunlu şartlardan biri eksikse öğrenci ilana henüz uygun sayılmaz;
+      // tercih (zorunlu olmayan) eksikleri yalnızca bilgi amaçlıdır.
+      const zorunluEksik = eksik.filter((r) => r.zorunlu).length;
+      const tercihEksik = eksik.length - zorunluEksik;
 
       return {
         ogrenci,
@@ -466,6 +528,9 @@ export const karsilastirmaRepo = {
         karsilanan,
         eksik,
         uyumYuzdesi,
+        zorunluEksik,
+        tercihEksik,
+        zorunlulariKarsiliyor: zorunluEksik === 0,
       };
     } catch (err) {
       throw mapPgError(err, 'Yetkinlik karşılaştırma');
@@ -517,8 +582,11 @@ export const stajFilterRepo = {
       const { rows } = await pool.query(
         `SELECT st.staj_id, st.firma_id, f.ad AS firma_ad, ${sektorAdSql('st.firma_id')} AS sektor_ad,
                 st.baslik, st.aciklama, st.durum,
+                ${STAJ_TARIH_SQL},
+                (st.son_basvuru_tarihi IS NOT NULL AND st.son_basvuru_tarihi < CURRENT_DATE) AS suresi_doldu,
                 COALESCE(
-                  STRING_AGG(y.ad || ' (' || sy2.min_seviye || ')', ', ' ORDER BY y.ad),
+                  STRING_AGG(y.ad || ' (' || sy2.min_seviye || CASE WHEN sy2.zorunlu THEN '' ELSE ', tercih' END || ')',
+                             ', ' ORDER BY y.ad),
                   ''
                 ) AS yetkinlik_ozeti
          FROM staj st
@@ -569,7 +637,7 @@ export const raporRepo = {
     }
   },
 
-  async ogrenciYetkinlikBosluklari({ sektor_id, staj_id } = {}) {
+  async ogrenciYetkinlikBosluklari({ sektor_id, staj_id, danisman_id } = {}) {
     try {
       const params = [];
       const conds = [];
@@ -588,6 +656,8 @@ export const raporRepo = {
       }
 
       const whereSql = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
+      const ogrCond = danismanFilter(danisman_id, params);
+      const ogrWhere = ogrCond ? `WHERE ${ogrCond}` : '';
 
       const { rows: yetkinlikBosluklari } = await pool.query(
         `WITH gerekli AS (
@@ -608,7 +678,7 @@ export const raporRepo = {
                 COUNT(o.ogrenci_id)::int AS toplam_ogrenci
          FROM gerekli g
          JOIN yetkinlik y ON y.yetkinlik_id = g.yetkinlik_id
-         CROSS JOIN ogrenci o
+         CROSS JOIN (SELECT * FROM ogrenci o ${ogrWhere}) o
          LEFT JOIN ogrenci_yetkinlik oy
                 ON oy.ogrenci_id = o.ogrenci_id
                AND oy.yetkinlik_id = g.yetkinlik_id
@@ -639,7 +709,8 @@ export const raporRepo = {
          LEFT JOIN ogrenci_yetkinlik oy
                 ON oy.ogrenci_id = o.ogrenci_id
                AND oy.yetkinlik_id = g.yetkinlik_id
-         WHERE oy.seviye IS NULL OR oy.seviye < g.hedef_seviye
+         WHERE (oy.seviye IS NULL OR oy.seviye < g.hedef_seviye)
+               ${ogrCond ? `AND ${ogrCond}` : ''}
          GROUP BY o.ogrenci_id, o.ad, o.soyad, o.bolum, o.sinif
          HAVING COUNT(g.yetkinlik_id) >= 2
          ORDER BY eksik_sayisi DESC, o.ogrenci_id ASC`,
@@ -700,10 +771,12 @@ export const dashboardRepo = {
     return rows.map((r) => r.kategori);
   },
 
-  async listOgrenciFiltered({ q, sinif } = {}) {
+  async listOgrenciFiltered({ q, sinif, danisman_id } = {}) {
     try {
       const conds = [];
       const params = [];
+      const dCond = danismanFilter(danisman_id, params);
+      if (dCond) conds.push(dCond);
 
       if (q && q.trim()) {
         params.push(`%${q.trim()}%`);
@@ -823,9 +896,10 @@ export const dashboardRepo = {
       const firma = firmaRows[0];
       if (!firma) return null;
 
-      const [{ rows: stajlar }, { rows: yetkinlikler }] = await Promise.all([
+      const [{ rows: stajlar }, { rows: yetkinlikler }, { rows: temsilciler }] = await Promise.all([
         pool.query(
-          `SELECT st.staj_id, st.baslik, st.aciklama, st.durum,
+          `SELECT st.staj_id, st.baslik, st.aciklama, st.durum, st.kontenjan,
+                  TO_CHAR(st.son_basvuru_tarihi, 'YYYY-MM-DD') AS son_basvuru_tarihi,
                   COALESCE(
                     STRING_AGG(y.ad || ' (' || sy.min_seviye || ')', ', ' ORDER BY y.ad),
                     ''
@@ -834,7 +908,7 @@ export const dashboardRepo = {
            LEFT JOIN staj_yetkinlik sy ON sy.staj_id = st.staj_id
            LEFT JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
            WHERE st.firma_id = $1
-           GROUP BY st.staj_id, st.baslik, st.aciklama, st.durum
+           GROUP BY st.staj_id, st.baslik, st.aciklama, st.durum, st.kontenjan, st.son_basvuru_tarihi
            ORDER BY st.staj_id ASC`,
           [fid]
         ),
@@ -850,20 +924,29 @@ export const dashboardRepo = {
            ORDER BY ilan_sayisi DESC, max_min_seviye DESC, y.ad ASC`,
           [fid]
         ),
+        // Temsilcilerin yalnızca adı gösterilir; e-posta ve parola bilgisi döndürülmez.
+        pool.query(
+          `SELECT ad_soyad FROM kullanici
+           WHERE rol = 'firma' AND firma_id = $1
+           ORDER BY ad_soyad ASC`,
+          [fid]
+        ),
       ]);
 
-      return { firma, stajlar, yetkinlikler };
+      return { firma, stajlar, yetkinlikler, temsilciler: temsilciler.map((t) => t.ad_soyad) };
     } catch (err) {
       throw mapPgError(err, 'Firma detay');
     }
   },
 
-  async getStajMatchingStudents(stajId) {
+  async getStajMatchingStudents(stajId, { danisman_id } = {}) {
     try {
       const sid = validateId(stajId, 'staj_id');
+      const params = [sid];
+      const dCond = danismanFilter(danisman_id, params);
       const { rows } = await pool.query(
         `WITH req AS (
-           SELECT sy.yetkinlik_id, y.ad AS yetkinlik_ad, sy.min_seviye
+           SELECT sy.yetkinlik_id, y.ad AS yetkinlik_ad, sy.min_seviye, sy.zorunlu
            FROM staj_yetkinlik sy
            JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
            WHERE sy.staj_id = $1
@@ -877,10 +960,14 @@ export const dashboardRepo = {
                 COUNT(req.yetkinlik_id) FILTER (
                   WHERE oy.seviye IS NOT NULL AND oy.seviye >= req.min_seviye
                 )::int AS karsilanan_sart,
+                COUNT(req.yetkinlik_id) FILTER (
+                  WHERE req.zorunlu AND (oy.seviye IS NULL OR oy.seviye < req.min_seviye)
+                )::int AS zorunlu_eksik,
                 COALESCE(
                   STRING_AGG(
                     CASE WHEN oy.seviye IS NULL OR oy.seviye < req.min_seviye
-                         THEN req.yetkinlik_ad || ' (hedef ' || req.min_seviye || ')'
+                         THEN req.yetkinlik_ad || ' (hedef ' || req.min_seviye
+                              || CASE WHEN req.zorunlu THEN '' ELSE ', tercih' END || ')'
                     END,
                     ', ' ORDER BY req.yetkinlik_ad
                   ),
@@ -891,11 +978,12 @@ export const dashboardRepo = {
          LEFT JOIN ogrenci_yetkinlik oy
                 ON oy.ogrenci_id = o.ogrenci_id
                AND oy.yetkinlik_id = req.yetkinlik_id
+         ${dCond ? `WHERE ${dCond}` : ''}
          GROUP BY o.ogrenci_id, o.ad, o.soyad, o.bolum, o.sinif
          ORDER BY
            (COUNT(req.yetkinlik_id) FILTER (WHERE oy.seviye IS NOT NULL AND oy.seviye >= req.min_seviye)::float / NULLIF(COUNT(req.yetkinlik_id), 0)) DESC,
            o.ogrenci_id ASC`,
-        [sid]
+        params
       );
       return rows.map((r) => ({
         ...r,
@@ -903,6 +991,168 @@ export const dashboardRepo = {
       }));
     } catch (err) {
       throw mapPgError(err, 'İlana uygun öğrenciler');
+    }
+  },
+};
+
+// Öğrencinin staj ilanına başvurusu (basvuru ara tablosu).
+const BASVURU_DURUMLARI = ['Beklemede', 'Kabul', 'Red'];
+
+const BASVURU_SELECT = `SELECT b.ogrenci_id, b.staj_id, b.durum,
+                TO_CHAR(b.basvuru_tarihi, 'YYYY-MM-DD') AS basvuru_tarihi,
+                o.ad AS ogrenci_ad, o.soyad AS ogrenci_soyad, o.bolum, o.sinif,
+                st.baslik, st.durum AS staj_durum, st.kontenjan, st.firma_id,
+                f.ad AS firma_ad
+         FROM basvuru b
+         JOIN ogrenci o ON o.ogrenci_id = b.ogrenci_id
+         JOIN staj st ON st.staj_id = b.staj_id
+         JOIN firma f ON f.firma_id = st.firma_id`;
+
+export const basvuruRepo = {
+  // kapsam: { ogrenci_id } | { firma_id } | { danisman_id } | { staj_id }
+  async list(kapsam = {}) {
+    try {
+      const params = [];
+      const conds = [];
+      for (const [key, col] of [
+        ['ogrenci_id', 'b.ogrenci_id'],
+        ['firma_id', 'st.firma_id'],
+        ['danisman_id', 'o.danisman_id'],
+        ['staj_id', 'b.staj_id'],
+      ]) {
+        if (kapsam[key] !== undefined && kapsam[key] !== null && kapsam[key] !== '') {
+          params.push(validateId(kapsam[key], key));
+          conds.push(`${col} = $${params.length}`);
+        }
+      }
+      const { rows } = await pool.query(
+        `${BASVURU_SELECT}
+         ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''}
+         ORDER BY b.basvuru_tarihi DESC, st.baslik ASC, o.soyad ASC`,
+        params
+      );
+      return rows;
+    } catch (err) {
+      throw mapPgError(err, 'Başvuru listeleme');
+    }
+  },
+
+  async get(ogrenciId, stajId) {
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const sid = validateId(stajId, 'staj_id');
+      const { rows } = await pool.query(
+        `${BASVURU_SELECT} WHERE b.ogrenci_id = $1 AND b.staj_id = $2`,
+        [oid, sid]
+      );
+      return rows[0] || null;
+    } catch (err) {
+      throw mapPgError(err, 'Başvuru');
+    }
+  },
+
+  async create(ogrenciId, stajId) {
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const sid = validateId(stajId, 'staj_id');
+      const { rows: stajRows } = await pool.query(
+        `SELECT durum,
+                (son_basvuru_tarihi IS NOT NULL AND son_basvuru_tarihi < CURRENT_DATE) AS suresi_doldu
+         FROM staj WHERE staj_id = $1`,
+        [sid]
+      );
+      const staj = stajRows[0];
+      if (!staj) throw new AppError('Staj ilanı bulunamadı.', 'NOT_FOUND', 404);
+      if (staj.durum !== 'Açık') {
+        throw new AppError('Bu ilan başvuruya kapalı.', 'BASVURU_KAPALI', 400);
+      }
+      if (staj.suresi_doldu) {
+        throw new AppError('Bu ilanın son başvuru tarihi geçti.', 'BASVURU_KAPALI', 400);
+      }
+      const { rows } = await pool.query(
+        `INSERT INTO basvuru (ogrenci_id, staj_id) VALUES ($1, $2)
+         RETURNING ogrenci_id, staj_id, durum`,
+        [oid, sid]
+      );
+      return rows[0];
+    } catch (err) {
+      if (err.code === '23505') {
+        throw new AppError('Bu ilana zaten başvurdunuz.', 'DUPLICATE_RECORD', 409);
+      }
+      throw mapPgError(err, 'Başvuru');
+    }
+  },
+
+  // Öğrenci yalnızca 'Beklemede' durumundaki başvurusunu geri çekebilir.
+  async withdraw(ogrenciId, stajId) {
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const sid = validateId(stajId, 'staj_id');
+      const { rows } = await pool.query(
+        `DELETE FROM basvuru
+         WHERE ogrenci_id = $1 AND staj_id = $2 AND durum = 'Beklemede'
+         RETURNING staj_id`,
+        [oid, sid]
+      );
+      if (!rows[0]) {
+        throw new AppError('Yalnızca beklemedeki başvurular geri çekilebilir.', 'NOT_FOUND', 404);
+      }
+      return { deleted: true };
+    } catch (err) {
+      throw mapPgError(err, 'Başvuru geri çekme');
+    }
+  },
+
+  // Firma kendi ilanına gelen başvurunun durumunu değiştirir.
+  // Kabul sayısı kontenjanı aşamaz; staj satırı kilitlenerek eşzamanlı kabuller sıraya alınır.
+  async setDurum(ogrenciId, stajId, durum, firmaId) {
+    let client;
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const sid = validateId(stajId, 'staj_id');
+      const fid = validateId(firmaId, 'firma_id');
+      if (!BASVURU_DURUMLARI.includes(durum)) {
+        throw new ValidationError("Durum 'Beklemede', 'Kabul' veya 'Red' olmalıdır.");
+      }
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const { rows: stajRows } = await client.query(
+        `SELECT firma_id, kontenjan FROM staj WHERE staj_id = $1 FOR UPDATE`,
+        [sid]
+      );
+      const staj = stajRows[0];
+      if (!staj) throw new AppError('Staj ilanı bulunamadı.', 'NOT_FOUND', 404);
+      if (Number(staj.firma_id) !== fid) {
+        throw new AppError('Bu ilanın başvurularını değiştirme yetkiniz yok.', 'FORBIDDEN', 403);
+      }
+      if (durum === 'Kabul' && staj.kontenjan !== null) {
+        const { rows: cnt } = await client.query(
+          `SELECT COUNT(*)::int AS n FROM basvuru
+           WHERE staj_id = $1 AND durum = 'Kabul' AND ogrenci_id <> $2`,
+          [sid, oid]
+        );
+        if (cnt[0].n >= staj.kontenjan) {
+          throw new AppError(
+            `Kontenjan dolu (${staj.kontenjan} kişi). Önce başka bir kabulü geri alın.`,
+            'KONTENJAN_DOLU',
+            409
+          );
+        }
+      }
+      const { rows } = await client.query(
+        `UPDATE basvuru SET durum = $1
+         WHERE ogrenci_id = $2 AND staj_id = $3
+         RETURNING ogrenci_id, staj_id, durum`,
+        [durum, oid, sid]
+      );
+      if (!rows[0]) throw new AppError('Başvuru bulunamadı.', 'NOT_FOUND', 404);
+      await client.query('COMMIT');
+      return rows[0];
+    } catch (err) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      throw mapPgError(err, 'Başvuru durumu');
+    } finally {
+      if (client) client.release();
     }
   },
 };

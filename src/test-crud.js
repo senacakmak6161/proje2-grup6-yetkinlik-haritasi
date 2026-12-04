@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { pool } from './db.js';
 import { firmaRepo, stajRepo, yetkinlikRepo } from './repositories.js';
+import { basvuruRepo, karsilastirmaRepo, ogrenciRepo, stajYetkinlikRepo } from './extra-repositories.js';
 
 async function expectError(fn, expectedCode, label) {
   let caught = null;
@@ -76,13 +77,86 @@ async function run() {
     baslik: 'Backend Stajyeri Test',
     aciklama: 'Test ilanı',
     durum: 'Açık',
+    son_basvuru_tarihi: '2099-05-01',
+    baslangic_tarihi: '2099-07-01',
+    bitis_tarihi: '2099-08-30',
+    kontenjan: 1,
   });
+  assert.equal(createdStaj.son_basvuru_tarihi, '2099-05-01', 'Tarih aynen saklanmalı');
+  assert.equal(createdStaj.kontenjan, 1);
+  console.log('OK - Staj tarih ve kontenjan');
+
+  await expectError(
+    () => stajRepo.create({ firma_id: createdFirma.firma_id, baslik: 'Ters Tarih', durum: 'Açık',
+      baslangic_tarihi: '2099-08-01', bitis_tarihi: '2099-07-01' }),
+    'VALIDATION_ERROR',
+    'Bitiş başlangıçtan önce olamaz'
+  );
+  await expectError(
+    () => stajRepo.create({ firma_id: createdFirma.firma_id, baslik: 'Sıfır Kontenjan', durum: 'Açık', kontenjan: 0 }),
+    'VALIDATION_ERROR',
+    'Kontenjan pozitif olmalı'
+  );
+
+  // Zorunlu / tercih yetkinlik: tercih eksikliği uygunluğu bozmaz.
+  const yetkinlikler = await yetkinlikRepo.list();
+  const python = yetkinlikler.find((y) => y.ad === 'Python');
+  const docker = yetkinlikler.find((y) => y.ad === 'Docker');
+  await stajYetkinlikRepo.add(createdStaj.staj_id, python.yetkinlik_id, 3, true);
+  await stajYetkinlikRepo.add(createdStaj.staj_id, docker.yetkinlik_id, 5, false);
+  const ogrenciler = await ogrenciRepo.list();
+  const kerem = ogrenciler.find((o) => o.eposta === 'kerem.aydin@okul.example');
+  const mert = ogrenciler.find((o) => o.eposta === 'mert.demir@okul.example');
+  const sonuc = await karsilastirmaRepo.compare(kerem.ogrenci_id, createdStaj.staj_id);
+  assert.equal(sonuc.zorunluEksik, 0, 'Kerem zorunlu Python şartını karşılıyor');
+  assert.equal(sonuc.tercihEksik, 1, 'Docker tercih olarak eksik');
+  assert.equal(sonuc.zorunlulariKarsiliyor, true);
+  console.log('OK - Zorunlu/tercih karşılaştırma');
+
+  // Başvuru: tekrar başvuru engeli ve kontenjan sınırı
+  await basvuruRepo.create(kerem.ogrenci_id, createdStaj.staj_id);
+  await basvuruRepo.create(mert.ogrenci_id, createdStaj.staj_id);
+  await expectError(
+    () => basvuruRepo.create(kerem.ogrenci_id, createdStaj.staj_id),
+    'DUPLICATE_RECORD',
+    'Aynı ilana ikinci başvuru engeli'
+  );
+  await basvuruRepo.setDurum(kerem.ogrenci_id, createdStaj.staj_id, 'Kabul', createdFirma.firma_id);
+  await expectError(
+    () => basvuruRepo.setDurum(mert.ogrenci_id, createdStaj.staj_id, 'Kabul', createdFirma.firma_id),
+    'KONTENJAN_DOLU',
+    'Kontenjan aşımı engeli'
+  );
+  await expectError(
+    () => basvuruRepo.setDurum(mert.ogrenci_id, createdStaj.staj_id, 'Red', firmalar[0].firma_id),
+    'FORBIDDEN',
+    'Başka firmanın başvuru kararı engeli'
+  );
+  await expectError(
+    () => basvuruRepo.withdraw(kerem.ogrenci_id, createdStaj.staj_id),
+    'NOT_FOUND',
+    'Kabul edilmiş başvuru geri çekilemez'
+  );
+  await basvuruRepo.withdraw(mert.ogrenci_id, createdStaj.staj_id);
+  console.log('OK - Başvuru akışı');
+
   await stajRepo.update(createdStaj.staj_id, {
     firma_id: createdFirma.firma_id,
     baslik: 'Backend Stajyeri Test',
     aciklama: 'Kapandı',
     durum: 'Kapalı',
   });
+  await expectError(
+    () => basvuruRepo.create(mert.ogrenci_id, createdStaj.staj_id),
+    'BASVURU_KAPALI',
+    'Kapalı ilana başvuru engeli'
+  );
+
+  // Danışman kapsamı: her danışman yalnızca kendi öğrencilerini görür.
+  const d1Ogrencileri = await ogrenciRepo.list({ danisman_id: kerem.danisman_id });
+  assert.ok(d1Ogrencileri.length > 0 && d1Ogrencileri.every((o) => o.danisman_id === kerem.danisman_id));
+  assert.ok(d1Ogrencileri.length < ogrenciler.length, 'Danışman tüm öğrencileri görmemeli');
+  console.log('OK - Danışman kapsamı');
 
   await expectError(
     () => firmaRepo.remove(createdFirma.firma_id),

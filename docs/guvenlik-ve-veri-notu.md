@@ -37,8 +37,10 @@ Sistem yalnızca yetkinlik eşleştirmesi için gereken kişisel verileri tutar.
 
 | Tablo | Kişisel alanlar | Neden gerekli |
 |---|---|---|
-| `ogrenci` | ad, soyad, e-posta, bölüm, sınıf | Öğrenciyi tanımlamak, danışman raporları ve firma aday listesi |
-| `kullanici` | e-posta, parola özeti, rol | Giriş ve rol bazlı yetkilendirme |
+| `ogrenci` | ad, soyad, e-posta, bölüm, sınıf, danışman | Öğrenciyi tanımlamak, danışman raporları ve firma aday listesi |
+| `danisman` | ad, soyad, e-posta, unvan, bölüm | Öğrenci–danışman eşleşmesi ve danışman görünürlüğü |
+| `kullanici` | e-posta, parola özeti, rol, temsilci adı soyadı | Giriş, rol bazlı yetkilendirme; temsilci adı firma detayında gösterilir (e-postası gösterilmez) |
+| `basvuru` | öğrenci, ilan, durum, tarih | Başvuru takibi; yalnızca öğrencinin kendisi, ilan sahibi firma ve öğrencinin danışmanı görür |
 | `ogrenci_yetkinlik` | öğrenci–yetkinlik–seviye | Boşluk analizi (FR-08, FR-11) |
 
 **Tutulmayan veriler:** T.C. kimlik no, telefon, adres, doğum tarihi, fotoğraf, not ortalaması gibi bilgiler alınmaz.
@@ -46,7 +48,8 @@ Sistem yalnızca yetkinlik eşleştirmesi için gereken kişisel verileri tutar.
 **Görünürlük sınırları:**
 - Öğrenci yalnızca kendi profilini ve yetkinliklerini görür ve düzenler.
 - Firma, aday listesini yalnızca kendi staj ilanları için görür.
-- Tüm öğrenci listesi ve raporlar yalnızca danışmana açıktır.
+- Öğrenci listesi ve raporlar yalnızca danışmana açıktır; her danışman **yalnızca kendisine bağlı öğrencileri** görür (sorgularda `o.danisman_id = $n` süzgeci). Başka danışmanın öğrencisinin profili istenirse 403 döner.
+- Başvuru kararı yalnızca ilan sahibi firmaya aittir; kontrol hem rotada hem veri katmanında (`basvuruRepo.setDurum`) yapılır.
 
 ## 3. Sentetik örnek veri
 

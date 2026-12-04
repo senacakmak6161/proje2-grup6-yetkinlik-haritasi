@@ -3,7 +3,11 @@ erDiagram
     FIRMA_SEKTOR }o--|| SEKTOR : "sektoru"
     FIRMA |o--o{ KULLANICI : "temsilci hesabi"
     OGRENCI |o--o| KULLANICI : "hesabi"
+    DANISMAN |o--o| KULLANICI : "hesabi"
+    DANISMAN |o--o{ OGRENCI : "danismanlik eder"
     FIRMA ||--o{ STAJ : "acar"
+    OGRENCI ||--o{ BASVURU : "basvurur"
+    BASVURU }o--|| STAJ : "ilana"
     OGRENCI ||--o{ OGRENCI_YETKINLIK : "sahiptir"
     OGRENCI_YETKINLIK }o--|| YETKINLIK : "seviyesi tutulur"
     STAJ ||--o{ STAJ_YETKINLIK : "ister"
@@ -16,6 +20,16 @@ erDiagram
         string rol "CHECK ogrenci/danisman/firma"
         int ogrenci_id FK, UK "rol=ogrenci ise dolu"
         int firma_id FK "rol=firma ise dolu"
+        int danisman_id FK, UK "rol=danisman ise dolu"
+        string ad_soyad "rol=firma ise dolu (temsilci)"
+    }
+    DANISMAN {
+        int danisman_id PK
+        string ad "NOT NULL"
+        string soyad "NOT NULL"
+        string eposta UK "NOT NULL"
+        string unvan
+        string bolum "NOT NULL"
     }
     SEKTOR {
         int sektor_id PK
@@ -38,6 +52,16 @@ erDiagram
         string baslik "NOT NULL"
         string aciklama
         string durum "NOT NULL, CHECK Acik/Kapali"
+        date son_basvuru_tarihi
+        date baslangic_tarihi
+        date bitis_tarihi "CHECK bitis >= baslangic"
+        int kontenjan "CHECK > 0"
+    }
+    BASVURU {
+        int ogrenci_id PK, FK
+        int staj_id PK, FK
+        string durum "NOT NULL, CHECK Beklemede/Kabul/Red"
+        date basvuru_tarihi "NOT NULL"
     }
     YETKINLIK {
         int yetkinlik_id PK
@@ -52,6 +76,7 @@ erDiagram
         string eposta UK "NOT NULL"
         string bolum "NOT NULL"
         int sinif "NOT NULL, CHECK 1-4"
+        int danisman_id FK "NULL olabilir"
     }
     OGRENCI_YETKINLIK {
         int ogrenci_id PK, FK
@@ -62,4 +87,5 @@ erDiagram
         int staj_id PK, FK
         int yetkinlik_id PK, FK
         int min_seviye "NOT NULL, CHECK 1-5"
+        bool zorunlu "NOT NULL, varsayilan TRUE"
     }

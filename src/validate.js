@@ -76,16 +76,51 @@ export function validateFirmaInput(input) {
   };
 }
 
+// YYYY-AA-GG biçimindeki isteğe bağlı tarihi doğrular; boşsa null döner.
+export function optionalDate(val, fieldName) {
+  if (val === undefined || val === null || val === '') return null;
+  if (val instanceof Date) {
+    if (Number.isNaN(val.getTime())) throw new ValidationError(`${fieldName} geçerli bir tarih olmalıdır.`);
+    return val.toISOString().slice(0, 10);
+  }
+  const s = String(val).trim();
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) throw new ValidationError(`${fieldName} YYYY-AA-GG biçiminde olmalıdır.`);
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) {
+    throw new ValidationError(`${fieldName} geçerli bir tarih olmalıdır.`);
+  }
+  return s;
+}
+
+function optionalPositiveInt(val, fieldName, max) {
+  if (val === undefined || val === null || val === '') return null;
+  const num = requirePositiveInt(val, fieldName);
+  if (max && num > max) throw new ValidationError(`${fieldName} en fazla ${max} olabilir.`);
+  return num;
+}
+
 export function validateStajInput(input) {
   const durum = requireNonEmptyString(input?.durum, 'Durum', 10);
   if (durum !== 'Açık' && durum !== 'Kapalı') {
     throw new ValidationError("Durum yalnızca 'Açık' veya 'Kapalı' olabilir.");
+  }
+  const son_basvuru_tarihi = optionalDate(input?.son_basvuru_tarihi, 'Son başvuru tarihi');
+  const baslangic_tarihi = optionalDate(input?.baslangic_tarihi, 'Başlangıç tarihi');
+  const bitis_tarihi = optionalDate(input?.bitis_tarihi, 'Bitiş tarihi');
+  if (baslangic_tarihi && bitis_tarihi && bitis_tarihi < baslangic_tarihi) {
+    throw new ValidationError('Bitiş tarihi başlangıç tarihinden önce olamaz.');
   }
   return {
     firma_id: requirePositiveInt(input?.firma_id, 'firma_id'),
     baslik: requireNonEmptyString(input?.baslik, 'Staj başlığı', 150),
     aciklama: optionalString(input?.aciklama, 'Açıklama', 1000),
     durum,
+    son_basvuru_tarihi,
+    baslangic_tarihi,
+    bitis_tarihi,
+    kontenjan: optionalPositiveInt(input?.kontenjan, 'Kontenjan', 1000),
   };
 }
 

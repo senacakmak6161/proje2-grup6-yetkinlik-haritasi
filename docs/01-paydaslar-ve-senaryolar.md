@@ -46,6 +46,10 @@ Her hikâye bir veya birkaç işlev kimliğine (FR) bağlıdır. FR'ler `02-gere
 | US-09 | Danışman | Bir danışman olarak yetkinlik sözlüğünü yönetmek (ekleme, düzeltme, kaldırma) istiyorum, çünkü yetkinlik adları tutarlı olsun. | FR-02 |
 | US-10 | Tüm roller | Bir kullanıcı olarak kendi hesabımla giriş yapıp çıkış yapmak istiyorum, çünkü verilerime sadece ben erişmek isterim. | FR-13 |
 | US-11 | Öğrenci / Firma | Bir öğrenci (veya firma temsilcisi) olarak başkasının profilini ya da ilanını değiştirememek istiyorum, çünkü verilerimin güvende olduğunu bilmek isterim. | FR-14 |
+| US-12 | Öğrenci | Bir öğrenci olarak açık bir staj ilanına başvurmak ve başvurumun durumunu (beklemede, kabul, red) görmek istiyorum, çünkü süreci takip etmek isterim. | FR-15 |
+| US-13 | Firma temsilcisi | Bir firma temsilcisi olarak ilanıma gelen başvuruları kabul ya da red etmek istiyorum; kontenjanı aşmamak isterim. | FR-15, FR-06 |
+| US-14 | Danışman | Bir danışman olarak yalnızca danışmanı olduğum öğrencileri ve başvurularını görmek istiyorum, çünkü diğer öğrencilerin verisi beni ilgilendirmez. | FR-14, FR-16 |
+| US-15 | Firma temsilcisi | Bir firma temsilcisi olarak ilandaki her yetkinliği "zorunlu" ya da "tercih sebebi" olarak işaretlemek istiyorum, çünkü her şart aynı ağırlıkta değil. | FR-07 |
 
 ## 4. Kapsam notları
 
