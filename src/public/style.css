@@ -1837,3 +1837,258 @@ textarea.form-control {
   font-size: 13px;
   color: var(--ink-2);
 }
+
+
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background-color: rgba(250, 250, 249, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.map-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-bottom: 14px;
+}
+
+.map-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.map-grid {
+  display: grid;
+  grid-template-columns: 1fr 270px;
+  gap: 18px;
+  align-items: start;
+}
+
+.map-canvas-wrap {
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.map-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.map-conn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.sim-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.sim-kpi {
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 14px 16px;
+}
+
+.sim-delta-ok {
+  font-size: 13px;
+  font-weight: 600;
+  color: #16a34a;
+  margin-left: 6px;
+}
+
+.sim-delta-err {
+  font-size: 13px;
+  font-weight: 600;
+  color: #dc2626;
+  margin-left: 6px;
+}
+
+.sim-grid {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.sim-slider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sim-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12.5px;
+  margin-bottom: 3px;
+}
+
+.sim-slider-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.sim-range {
+  width: 100%;
+  accent-color: #18181b;
+  cursor: pointer;
+}
+
+.sim-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sim-card {
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 13px 16px;
+}
+
+.sim-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sim-pill-ok {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background-color: var(--ok-bg);
+  color: var(--ok);
+}
+
+.sim-pill-miss {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background-color: var(--err-bg);
+  color: var(--err);
+}
+
+.sim-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-skill-pill {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+
+.sim-skill-pill.ok {
+  background-color: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.sim-skill-pill.miss {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.sim-skill-pill.pref {
+  background-color: #fafafa;
+  border-color: #e4e4e7;
+  color: #52525b;
+}
+
+.heatmap-table th {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.hm-cell-td {
+  padding: 4px !important;
+  text-align: center;
+}
+
+.hm-cell {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.hm-cell:hover {
+  text-decoration: none;
+  filter: brightness(0.95);
+  transform: scale(1.03);
+}
+
+.hm-high {
+  background-color: #dcfce7;
+  color: #15803d;
+}
+
+.hm-mid {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.hm-low {
+  background-color: #fee2e2;
+  color: #b91c1c;
+}
+
+.hm-none {
+  background-color: #f4f4f5;
+  color: #71717a;
+}
+
+@media (max-width: 980px) {
+  .map-grid,
+  .sim-grid {
+    grid-template-columns: 1fr;
+  }
+}

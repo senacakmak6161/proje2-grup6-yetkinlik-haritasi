@@ -1156,3 +1156,171 @@ export const basvuruRepo = {
     }
   },
 };
+
+export const analyticsRepo = {
+  async getSkillMapData(ogrenciId = null) {
+    try {
+      const [
+        sektorRes,
+        firmaRes,
+        firmaSektorRes,
+        stajRes,
+        yetkinlikRes,
+        stajYetkinlikRes,
+        ogrenciYetkinlikRes,
+      ] = await Promise.all([
+        pool.query(`SELECT sektor_id, ad, aciklama FROM sektor ORDER BY ad ASC`),
+        pool.query(`SELECT firma_id, ad, sehir FROM firma ORDER BY ad ASC`),
+        pool.query(`SELECT firma_id, sektor_id FROM firma_sektor`),
+        pool.query(
+          `SELECT staj_id, firma_id, baslik, durum, kontenjan
+           FROM staj ORDER BY durum ASC, baslik ASC`
+        ),
+        pool.query(`SELECT yetkinlik_id, ad, kategori FROM yetkinlik ORDER BY kategori ASC, ad ASC`),
+        pool.query(`SELECT staj_id, yetkinlik_id, min_seviye, zorunlu FROM staj_yetkinlik`),
+        ogrenciId
+          ? pool.query(
+              `SELECT yetkinlik_id, seviye FROM ogrenci_yetkinlik WHERE ogrenci_id = $1`,
+              [validateId(ogrenciId, 'ogrenci_id')]
+            )
+          : Promise.resolve({ rows: [] }),
+      ]);
+
+      return {
+        sektorler: sektorRes.rows,
+        firmalar: firmaRes.rows,
+        firmaSektorler: firmaSektorRes.rows,
+        stajlar: stajRes.rows,
+        yetkinlikler: yetkinlikRes.rows,
+        stajYetkinlikler: stajYetkinlikRes.rows,
+        ogrenciYetkinlikler: ogrenciYetkinlikRes.rows,
+      };
+    } catch (err) {
+      throw mapPgError(err, 'Yetkinlik haritası');
+    }
+  },
+
+  async getSimulatorData(ogrenciId) {
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const [ogrRes, ytkRes, ogrYtkRes, stajRes, stajYtkRes] = await Promise.all([
+        pool.query(`SELECT ogrenci_id, ad, soyad, bolum, sinif FROM ogrenci WHERE ogrenci_id = $1`, [oid]),
+        pool.query(`SELECT yetkinlik_id, ad, kategori FROM yetkinlik ORDER BY kategori ASC, ad ASC`),
+        pool.query(`SELECT yetkinlik_id, seviye FROM ogrenci_yetkinlik WHERE ogrenci_id = $1`, [oid]),
+        pool.query(
+          `SELECT st.staj_id, st.baslik, st.durum, st.kontenjan, f.ad AS firma_ad
+           FROM staj st
+           JOIN firma f ON f.firma_id = st.firma_id
+           WHERE st.durum = 'Açık'
+           ORDER BY st.staj_id ASC`
+        ),
+        pool.query(
+          `SELECT sy.staj_id, sy.yetkinlik_id, y.ad AS yetkinlik_ad, sy.min_seviye, sy.zorunlu
+           FROM staj_yetkinlik sy
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           JOIN staj st ON st.staj_id = sy.staj_id
+           WHERE st.durum = 'Açık'
+           ORDER BY sy.zorunlu DESC, y.ad ASC`
+        ),
+      ]);
+
+      return {
+        ogrenci: ogrRes.rows[0] || null,
+        yetkinlikler: ytkRes.rows,
+        ogrenciYetkinlikler: ogrYtkRes.rows,
+        stajlar: stajRes.rows,
+        stajYetkinlikler: stajYtkRes.rows,
+      };
+    } catch (err) {
+      throw mapPgError(err, 'Yetkinlik simülatörü');
+    }
+  },
+
+  async getAdvisorHeatmap({ sektor_id, staj_id, danisman_id } = {}) {
+    try {
+      const ogrParams = [];
+      let ogrWhere = '';
+      if (danisman_id) {
+        ogrParams.push(validateId(danisman_id, 'danisman_id'));
+        ogrWhere = `WHERE o.danisman_id = $1`;
+      }
+
+      const stajParams = [`Açık`];
+      const stajConds = [`st.durum = $1`];
+      if (sektor_id) {
+        stajParams.push(validateId(sektor_id, 'sektor_id'));
+        stajConds.push(
+          `EXISTS (SELECT 1 FROM firma_sektor fs WHERE fs.firma_id = st.firma_id AND fs.sektor_id = $${stajParams.length})`
+        );
+      }
+      if (staj_id) {
+        stajParams.push(validateId(staj_id, 'staj_id'));
+        stajConds.push(`st.staj_id = $${stajParams.length}`);
+      }
+
+      const [ogrRes, stajRes, oyRes, syRes] = await Promise.all([
+        pool.query(
+          `SELECT o.ogrenci_id, o.ad, o.soyad, o.sinif
+           FROM ogrenci o
+           ${ogrWhere}
+           ORDER BY o.ogrenci_id ASC`,
+          ogrParams
+        ),
+        pool.query(
+          `SELECT st.staj_id, st.baslik, f.ad AS firma_ad
+           FROM staj st
+           JOIN firma f ON f.firma_id = st.firma_id
+           WHERE ${stajConds.join(' AND ')}
+           ORDER BY st.staj_id ASC`,
+          stajParams
+        ),
+        pool.query(`SELECT ogrenci_id, yetkinlik_id, seviye FROM ogrenci_yetkinlik`),
+        pool.query(`SELECT staj_id, yetkinlik_id, min_seviye, zorunlu FROM staj_yetkinlik`),
+      ]);
+
+      const skillByStudent = new Map();
+      for (const r of oyRes.rows) {
+        if (!skillByStudent.has(r.ogrenci_id)) skillByStudent.set(r.ogrenci_id, new Map());
+        skillByStudent.get(r.ogrenci_id).set(r.yetkinlik_id, r.seviye);
+      }
+
+      const reqsByStaj = new Map();
+      for (const r of syRes.rows) {
+        if (!reqsByStaj.has(r.staj_id)) reqsByStaj.set(r.staj_id, []);
+        reqsByStaj.get(r.staj_id).push(r);
+      }
+
+      const matrix = ogrRes.rows.map((o) => {
+        const stuSkills = skillByStudent.get(o.ogrenci_id) || new Map();
+        const cells = stajRes.rows.map((st) => {
+          const reqs = reqsByStaj.get(st.staj_id) || [];
+          if (reqs.length === 0) {
+            return { staj_id: st.staj_id, pct: null, met: 0, total: 0, zorunluTam: true };
+          }
+          let met = 0;
+          let zorunluTam = true;
+          for (const req of reqs) {
+            const lvl = stuSkills.get(req.yetkinlik_id) || 0;
+            if (lvl >= req.min_seviye) {
+              met += 1;
+            } else if (req.zorunlu) {
+              zorunluTam = false;
+            }
+          }
+          return {
+            staj_id: st.staj_id,
+            pct: Math.round((met / reqs.length) * 100),
+            met,
+            total: reqs.length,
+            zorunluTam,
+          };
+        });
+        return { ogrenci: o, cells };
+      });
+
+      return { stajlar: stajRes.rows, matrix };
+    } catch (err) {
+      throw mapPgError(err, 'Uyum ısı haritası');
+    }
+  },
+};

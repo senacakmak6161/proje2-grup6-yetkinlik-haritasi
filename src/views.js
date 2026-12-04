@@ -172,6 +172,8 @@ function getNavGroupsForUser(user) {
           { key: 'firmalar', href: '/firmalar', label: 'Firmalar' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
           { key: 'basvurular', href: '/basvurular', label: 'Başvurularım' },
+          { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
+          { key: 'simulator', href: '/simulator', label: 'Simülatör' },
           { key: 'karsilastirma', href: '/karsilastirma', label: 'Yetkinlik Karşılaştır' },
           { key: 'cv', href: '/cv-rehberi', label: 'CV Rehberi' },
         ],
@@ -193,6 +195,7 @@ function getNavGroupsForUser(user) {
           { key: 'stajlar', href: '/stajlar', label: 'Staj İlanları' },
           { key: 'basvurular', href: '/basvurular', label: 'Gelen Başvurular' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
+          { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
         ],
       },
     ];
@@ -216,6 +219,7 @@ function getNavGroupsForUser(user) {
     {
       label: 'Analiz',
       items: [
+        { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
         { key: 'karsilastirma', href: '/karsilastirma', label: 'Karşılaştırma' },
         { key: 'raporlar', href: '/raporlar', label: 'Raporlar' },
       ],
@@ -234,6 +238,8 @@ function renderNavIcon(key) {
     karsilastirma: '<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/>',
     raporlar: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
     basvurular: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    harita: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 16.5 15.8 7.5"/><path d="M8.5 18h7"/>',
+    simulator: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
     cv: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
   };
   const body = icons[key] || '<circle cx="12" cy="12" r="4"/>';
@@ -2499,6 +2505,7 @@ export function renderRaporlarPage({
   filters = {},
   talepRaporu = [],
   boslukRaporu = { yetkinlikBosluklari: [], ikiVeyaFazlaEksikOgrenciler: [] },
+  heatmap = { stajlar: [], matrix: [] },
   user,
   errorMessage = '',
 }) {
@@ -2613,6 +2620,55 @@ export function renderRaporlarPage({
       ${renderColumnChart(talepRaporu)}
       ${renderStackedGapChart(boslukRaporu.yetkinlikBosluklari)}
     </div>
+
+    ${
+      heatmap.matrix.length > 0 && heatmap.stajlar.length > 0
+        ? `
+    <section class="report-block">
+      <div class="section-title">
+        <span>Öğrenci × Açık Staj Uyum Isı Haritası</span>
+        <span class="text-muted" style="font-size:12px;">Hücreye tıklayarak karşılaştırmaya gidin</span>
+      </div>
+      <div class="table-wrap">
+        <table class="heatmap-table">
+          <thead>
+            <tr>
+              <th>Öğrenci</th>
+              ${heatmap.stajlar
+                .map(
+                  (st) =>
+                    `<th title="${escapeHtml(st.baslik)} (${escapeHtml(st.firma_ad)})">${escapeHtml(
+                      st.baslik.length > 16 ? `${st.baslik.slice(0, 15)}…` : st.baslik
+                    )}</th>`
+                )
+                .join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${heatmap.matrix
+              .map(
+                (row) => `
+              <tr>
+                <td><a href="/ogrenciler/${escapeHtml(row.ogrenci.ogrenci_id)}"><strong>${escapeHtml(row.ogrenci.ad)} ${escapeHtml(row.ogrenci.soyad)}</strong></a></td>
+                ${row.cells
+                  .map((c) => {
+                    const cls =
+                      c.pct === null ? 'hm-none' : c.pct >= 75 ? 'hm-high' : c.pct >= 40 ? 'hm-mid' : 'hm-low';
+                    const text = c.pct === null ? '—' : `%${c.pct}`;
+                    return `<td class="hm-cell-td"><a href="/karsilastirma?ogrenci_id=${escapeHtml(row.ogrenci.ogrenci_id)}&staj_id=${escapeHtml(c.staj_id)}" class="hm-cell ${cls}" title="${c.pct === null ? 'Şart tanımlı değil' : `${c.met}/${c.total} şart`}">${text}</a></td>`;
+                  })
+                  .join('')}
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    `
+        : ''
+    }
 
     <section class="report-block">
       <div class="section-title"><span>En Çok Talep Edilen Yetkinlikler</span></div>

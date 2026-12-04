@@ -13,6 +13,7 @@ import {
 } from './auth.js';
 import { AppError, firmaRepo, stajRepo, yetkinlikRepo } from './repositories.js';
 import {
+  analyticsRepo,
   basvuruRepo,
   danismanRepo,
   dashboardRepo,
@@ -23,6 +24,7 @@ import {
   stajFilterRepo,
   stajYetkinlikRepo,
 } from './extra-repositories.js';
+import { renderSimulatorPage, renderSkillMapPage } from './interactive-views.js';
 import { ValidationError, optionalDate } from './validate.js';
 import {
   renderBasvuruListPage,
@@ -1395,11 +1397,16 @@ export function createApp() {
         staj_id: stId ? String(stId) : '',
       };
 
-      const [sektorler, stajlar, talepRaporu, boslukRaporu] = await Promise.all([
+      const [sektorler, stajlar, talepRaporu, boslukRaporu, heatmap] = await Promise.all([
         sektorRepo.list(),
         stajRepo.list(),
         raporRepo.enCokTalepEdilenYetkinlikler({ sektor_id: filters.sektor_id || undefined }),
         raporRepo.ogrenciYetkinlikBosluklari({
+          sektor_id: filters.sektor_id || undefined,
+          staj_id: filters.staj_id || undefined,
+          ...danismanKapsami(req.user),
+        }),
+        analyticsRepo.getAdvisorHeatmap({
           sektor_id: filters.sektor_id || undefined,
           staj_id: filters.staj_id || undefined,
           ...danismanKapsami(req.user),
@@ -1413,11 +1420,36 @@ export function createApp() {
           filters,
           talepRaporu,
           boslukRaporu,
+          heatmap,
           user: req.user,
         })
       );
     } catch (err) {
       next(err);
+    }
+  });
+
+  app.get('/harita', async (req, res, next) => {
+    try {
+      const ogrId = req.user.rol === 'ogrenci' ? req.user.ogrenci_id : null;
+      const data = await analyticsRepo.getSkillMapData(ogrId);
+      res.send(renderSkillMapPage({ data, user: req.user }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/simulator', requireRole('ogrenci'), async (req, res, next) => {
+    try {
+      const data = await analyticsRepo.getSimulatorData(req.user.ogrenci_id);
+      if (!data.ogrenci) {
+        return res.status(404).send(
+          renderErrorPage({ status: 404, title: 'Öğrenci Bulunamadı', message: 'Öğrenci kaydı bulunamadı.', user: req.user })
+        );
+      }
+      return res.send(renderSimulatorPage({ data, user: req.user }));
+    } catch (err) {
+      return next(err);
     }
   });
 
