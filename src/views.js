@@ -648,24 +648,45 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
         <div class="demo-accounts-title">Test hesapları (parola: ${escapeHtml(demoPassword)})</div>
         <div class="demo-row">
           <div>
-            <div>Öğrenci</div>
+            <div>Öğrenci 1 (Kerem Aydın)</div>
             <code>kerem.aydin@okul.example</code>
           </div>
           <button type="button" class="demo-fill-btn" onclick="fillDemo('kerem.aydin@okul.example')">Doldur</button>
         </div>
         <div class="demo-row">
           <div>
-            <div>Danışman</div>
+            <div>Öğrenci 2 (Zeynep Kaya)</div>
+            <code>zeynep.kaya@okul.example</code>
+          </div>
+          <button type="button" class="demo-fill-btn" onclick="fillDemo('zeynep.kaya@okul.example')">Doldur</button>
+        </div>
+        <div class="demo-row">
+          <div>
+            <div>Danışman 1 (Ayşe Yılmaz)</div>
             <code>danisman@okul.example</code>
           </div>
           <button type="button" class="demo-fill-btn" onclick="fillDemo('danisman@okul.example')">Doldur</button>
         </div>
         <div class="demo-row">
           <div>
-            <div>Firma temsilcisi</div>
+            <div>Danışman 2 (Hakan Öztürk)</div>
+            <code>danisman2@okul.example</code>
+          </div>
+          <button type="button" class="demo-fill-btn" onclick="fillDemo('danisman2@okul.example')">Doldur</button>
+        </div>
+        <div class="demo-row">
+          <div>
+            <div>Firma 1 (Kurgu Yazılım)</div>
             <code>temsilci1@kurgu-yazilim.example</code>
           </div>
           <button type="button" class="demo-fill-btn" onclick="fillDemo('temsilci1@kurgu-yazilim.example')">Doldur</button>
+        </div>
+        <div class="demo-row">
+          <div>
+            <div>Firma 2 (Hayali Finans)</div>
+            <code>temsilci1@hayali-finans.example</code>
+          </div>
+          <button type="button" class="demo-fill-btn" onclick="fillDemo('temsilci1@hayali-finans.example')">Doldur</button>
         </div>
       </div>
     </aside>
