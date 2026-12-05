@@ -1408,4 +1408,127 @@ export const analyticsRepo = {
       return [];
     }
   },
+
+  async getStajTimeline() {
+    try {
+      const { rows } = await pool.query(
+        `SELECT st.staj_id,
+                st.baslik,
+                st.durum,
+                st.kontenjan,
+                st.son_basvuru_tarihi,
+                st.baslangic_tarihi,
+                st.bitis_tarihi,
+                f.firma_id,
+                f.ad AS firma_ad,
+                COUNT(b.ogrenci_id) FILTER (WHERE b.durum = 'Kabul')::int AS kabul_sayisi,
+                COUNT(b.ogrenci_id)::int AS toplam_basvuru,
+                COALESCE(
+                  STRING_AGG(DISTINCT s.ad, ', ' ORDER BY s.ad),
+                  ''
+                ) AS sektor_ozeti
+         FROM staj st
+         JOIN firma f ON f.firma_id = st.firma_id
+         LEFT JOIN firma_sektor fs ON fs.firma_id = f.firma_id
+         LEFT JOIN sektor s ON s.sektor_id = fs.sektor_id
+         LEFT JOIN basvuru b ON b.staj_id = st.staj_id
+         GROUP BY st.staj_id, st.baslik, st.durum, st.kontenjan,
+                  st.son_basvuru_tarihi, st.baslangic_tarihi, st.bitis_tarihi,
+                  f.firma_id, f.ad
+         ORDER BY
+           CASE WHEN st.durum = 'Açık' THEN 0 ELSE 1 END ASC,
+           st.son_basvuru_tarihi ASC NULLS LAST,
+           st.staj_id ASC`
+      );
+      return rows;
+    } catch (err) {
+      throw mapPgError(err, 'Staj takvimi');
+    }
+  },
+
+  async compareTwoInternships(ogrenciId, stajAId, stajBId) {
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const aid = validateId(stajAId, 'staj_a');
+      const bid = validateId(stajBId, 'staj_b');
+
+      const [stajRes, reqRes, stuRes] = await Promise.all([
+        pool.query(
+          `SELECT st.staj_id, st.baslik, st.aciklama, st.durum, st.kontenjan,
+                  st.son_basvuru_tarihi, st.baslangic_tarihi, st.bitis_tarihi,
+                  f.firma_id, f.ad AS firma_ad, f.sehir,
+                  COUNT(b.ogrenci_id) FILTER (WHERE b.durum = 'Kabul')::int AS kabul_sayisi,
+                  COALESCE(STRING_AGG(DISTINCT s.ad, ', ' ORDER BY s.ad), '') AS sektor_ozeti
+           FROM staj st
+           JOIN firma f ON f.firma_id = st.firma_id
+           LEFT JOIN firma_sektor fs ON fs.firma_id = f.firma_id
+           LEFT JOIN sektor s ON s.sektor_id = fs.sektor_id
+           LEFT JOIN basvuru b ON b.staj_id = st.staj_id
+           WHERE st.staj_id IN ($1, $2)
+           GROUP BY st.staj_id, st.baslik, st.aciklama, st.durum, st.kontenjan,
+                    st.son_basvuru_tarihi, st.baslangic_tarihi, st.bitis_tarihi,
+                    f.firma_id, f.ad, f.sehir`,
+          [aid, bid]
+        ),
+        pool.query(
+          `SELECT sy.staj_id, sy.yetkinlik_id, y.ad AS yetkinlik_ad, y.kategori, sy.min_seviye, sy.zorunlu
+           FROM staj_yetkinlik sy
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           WHERE sy.staj_id IN ($1, $2)
+           ORDER BY y.ad ASC`,
+          [aid, bid]
+        ),
+        pool.query(
+          `SELECT yetkinlik_id, seviye FROM ogrenci_yetkinlik WHERE ogrenci_id = $1`,
+          [oid]
+        ),
+      ]);
+
+      const stajA = stajRes.rows.find((r) => Number(r.staj_id) === aid) || null;
+      const stajB = stajRes.rows.find((r) => Number(r.staj_id) === bid) || null;
+      if (!stajA || !stajB) return null;
+
+      const stuMap = new Map(stuRes.rows.map((r) => [r.yetkinlik_id, Number(r.seviye)]));
+      const reqsA = reqRes.rows.filter((r) => Number(r.staj_id) === aid);
+      const reqsB = reqRes.rows.filter((r) => Number(r.staj_id) === bid);
+
+      const calc = (reqs) => {
+        if (reqs.length === 0) return { pct: 100, met: 0, total: 0, zorunluTam: true };
+        let met = 0;
+        let zorunluTam = true;
+        for (const r of reqs) {
+          const lv = stuMap.get(r.yetkinlik_id) || 0;
+          if (lv >= r.min_seviye) met += 1;
+          else if (r.zorunlu) zorunluTam = false;
+        }
+        return { pct: Math.round((met / reqs.length) * 100), met, total: reqs.length, zorunluTam };
+      };
+
+      const skillIds = new Map();
+      for (const r of [...reqsA, ...reqsB]) {
+        if (!skillIds.has(r.yetkinlik_id)) {
+          skillIds.set(r.yetkinlik_id, { yetkinlik_id: r.yetkinlik_id, ad: r.yetkinlik_ad, kategori: r.kategori });
+        }
+      }
+      const mapA = new Map(reqsA.map((r) => [r.yetkinlik_id, r]));
+      const mapB = new Map(reqsB.map((r) => [r.yetkinlik_id, r]));
+
+      const rows = Array.from(skillIds.values())
+        .sort((x, y) => x.ad.localeCompare(y.ad, 'tr'))
+        .map((sk) => ({
+          ...sk,
+          ogrenciSeviye: stuMap.get(sk.yetkinlik_id) || 0,
+          reqA: mapA.get(sk.yetkinlik_id) || null,
+          reqB: mapB.get(sk.yetkinlik_id) || null,
+        }));
+
+      return {
+        stajA: { ...stajA, stats: calc(reqsA) },
+        stajB: { ...stajB, stats: calc(reqsB) },
+        rows,
+      };
+    } catch (err) {
+      throw mapPgError(err, 'İki staj kıyaslama');
+    }
+  },
 };

@@ -570,3 +570,254 @@ export function renderSimulatorPage({ data, user }) {
     user,
   });
 }
+
+
+function formatTrDate(val) {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}.${mm}.${d.getFullYear()}`;
+}
+
+function diffDaysFromToday(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetUtc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.round((targetUtc - todayUtc) / 86400000);
+}
+
+export function renderTakvimPage({ items = [], user }) {
+  const openItems = items.filter((i) => i.durum === 'Açık');
+  const upcomingCount = openItems.filter((i) => {
+    const d = diffDaysFromToday(i.son_basvuru_tarihi);
+    return d !== null && d >= 0 && d <= 30;
+  }).length;
+  const totalQuota = openItems.reduce((sum, i) => sum + (Number(i.kontenjan) || 0), 0);
+  const totalAccepted = openItems.reduce((sum, i) => sum + (Number(i.kabul_sayisi) || 0), 0);
+
+  const validStarts = items.map((i) => (i.baslangic_tarihi ? new Date(i.baslangic_tarihi).getTime() : null)).filter(Boolean);
+  const validEnds = items.map((i) => (i.bitis_tarihi ? new Date(i.bitis_tarihi).getTime() : null)).filter(Boolean);
+  const minTs = validStarts.length ? Math.min(...validStarts) : Date.now();
+  const maxTs = validEnds.length ? Math.max(...validEnds) : minTs + 90 * 86400000;
+  const spanTs = Math.max(1, maxTs - minTs);
+
+  const cardsHtml =
+    items.length === 0
+      ? `<div class="empty-state">Takvimde gösterilecek staj ilanı yok.</div>`
+      : items
+          .map((item) => {
+            const leftDays = diffDaysFromToday(item.son_basvuru_tarihi);
+            let deadlineBadge = '<span class="tl-badge tl-none">Son başvuru yok</span>';
+            if (item.durum !== 'Açık') {
+              deadlineBadge = '<span class="tl-badge tl-closed">İlan kapalı</span>';
+            } else if (leftDays !== null) {
+              if (leftDays < 0) deadlineBadge = `<span class="tl-badge tl-closed">Süresi doldu (${formatTrDate(item.son_basvuru_tarihi)})</span>`;
+              else if (leftDays === 0) deadlineBadge = `<span class="tl-badge tl-urgent">Bugün son gün</span>`;
+              else if (leftDays <= 14) deadlineBadge = `<span class="tl-badge tl-urgent">Son ${leftDays} gün · ${formatTrDate(item.son_basvuru_tarihi)}</span>`;
+              else deadlineBadge = `<span class="tl-badge tl-open">${leftDays} gün kaldı · ${formatTrDate(item.son_basvuru_tarihi)}</span>`;
+            }
+
+            let ganttHtml = '<span class="text-muted" style="font-size:12px;">Dönem tarihi belirtilmemiş</span>';
+            if (item.baslangic_tarihi && item.bitis_tarihi) {
+              const sTs = new Date(item.baslangic_tarihi).getTime();
+              const eTs = new Date(item.bitis_tarihi).getTime();
+              const leftPct = Math.max(0, Math.min(92, ((sTs - minTs) / spanTs) * 100));
+              const widthPct = Math.max(8, Math.min(100 - leftPct, ((eTs - sTs) / spanTs) * 100));
+              ganttHtml = `
+                <div class="tl-gantt-dates">${formatTrDate(item.baslangic_tarihi)} → ${formatTrDate(item.bitis_tarihi)}</div>
+                <div class="tl-gantt-track">
+                  <div class="tl-gantt-bar ${item.durum === 'Açık' ? 'open' : 'closed'}" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;"></div>
+                </div>
+              `;
+            }
+
+            const quotaHtml = item.kontenjan
+              ? `${escapeHtml(item.kabul_sayisi)}/${escapeHtml(item.kontenjan)} kabul`
+              : `${escapeHtml(item.toplam_basvuru)} başvuru`;
+
+            return `
+              <div class="tl-row">
+                <div class="tl-main">
+                  <div class="tl-head">
+                    <div>
+                      <a href="/stajlar/${escapeHtml(item.staj_id)}"><strong>${escapeHtml(item.baslik)}</strong></a>
+                      <span class="text-muted" style="font-size:12.5px;margin-left:6px;">${escapeHtml(item.firma_ad)}</span>
+                    </div>
+                    ${deadlineBadge}
+                  </div>
+                  <div class="tl-meta">
+                    <span>${item.sektor_ozeti ? escapeHtml(item.sektor_ozeti) : '—'}</span>
+                    <span>·</span>
+                    <span>${quotaHtml}</span>
+                  </div>
+                </div>
+                <div class="tl-gantt">${ganttHtml}</div>
+                <div class="tl-actions">
+                  <a href="/stajlar/${escapeHtml(item.staj_id)}" class="btn btn-secondary btn-sm">Detay</a>
+                  ${user?.rol === 'ogrenci' ? `<a href="/karsilastirma?staj_id=${escapeHtml(item.staj_id)}" class="btn btn-ghost">Uyum</a>` : ''}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+  const content = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Staj Takvimi ve Zaman Çizelgesi</h1>
+        <p class="page-sub">İlanların son başvuru geri sayımları, staj dönem aralıkları ve kontenjan durumu</p>
+      </div>
+      ${user?.rol === 'ogrenci' ? '<a href="/staj-kiyasla" class="btn btn-primary btn-sm">İki İlanı Kıyasla →</a>' : ''}
+    </div>
+
+    <div class="metric-strip">
+      <div class="metric-item"><div class="metric-label">Açık Staj İlanı</div><div class="metric-num">${escapeHtml(openItems.length)}</div></div>
+      <div class="metric-item"><div class="metric-label">30 Gün İçinde Son Başvuru</div><div class="metric-num">${escapeHtml(upcomingCount)}</div></div>
+      <div class="metric-item"><div class="metric-label">Açık İlan Kontenjanı</div><div class="metric-num">${escapeHtml(totalQuota)}</div></div>
+      <div class="metric-item"><div class="metric-label">Kabul Edilen</div><div class="metric-num">${escapeHtml(totalAccepted)}</div></div>
+    </div>
+
+    <div class="tl-list">${cardsHtml}</div>
+  `;
+
+  return renderLayout({
+    title: 'Staj Takvimi',
+    activeNav: 'takvim',
+    content,
+    user,
+  });
+}
+
+export function renderStajKiyaslaPage({ stajlar = [], selectedA = '', selectedB = '', comparison = null, user }) {
+  const opts = (selected) =>
+    stajlar
+      .map(
+        (s) =>
+          `<option value="${escapeHtml(s.staj_id)}" ${String(selected) === String(s.staj_id) ? 'selected' : ''}>${escapeHtml(s.baslik)} — ${escapeHtml(s.firma_ad)} (${escapeHtml(s.durum)})</option>`
+      )
+      .join('');
+
+  let bodyHtml = '<div class="empty-state">Yan yana kıyaslamak için yukarıdan iki farklı staj ilanı seçin.</div>';
+
+  if (comparison) {
+    const { stajA, stajB, rows } = comparison;
+    const winA = stajA.stats.pct > stajB.stats.pct;
+    const winB = stajB.stats.pct > stajA.stats.pct;
+
+    const renderCard = (st, isWinner, slot) => {
+      const color = st.stats.pct >= 75 ? '#16a34a' : st.stats.pct >= 40 ? '#d97706' : '#dc2626';
+      return `
+        <div class="vs-card ${isWinner ? 'vs-winner' : ''}">
+          <div class="vs-card-top">
+            <span class="tag">${slot}. İlan</span>
+            ${isWinner ? '<span class="sim-pill-ok">Daha yüksek uyum</span>' : ''}
+          </div>
+          <h2 style="margin:8px 0 2px;font-size:16.5px;"><a href="/stajlar/${escapeHtml(st.staj_id)}">${escapeHtml(st.baslik)}</a></h2>
+          <div class="text-muted" style="font-size:12.5px;margin-bottom:12px;">${escapeHtml(st.firma_ad)}${st.sehir ? ` · ${escapeHtml(st.sehir)}` : ''}</div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px;">
+            <strong style="font-size:24px;color:${color};font-variant-numeric:tabular-nums;">%${escapeHtml(st.stats.pct)}</strong>
+            <span class="text-muted" style="font-size:12px;">${escapeHtml(st.stats.met)}/${escapeHtml(st.stats.total)} şart karşılandı</span>
+          </div>
+          <div class="bar-track" style="margin-bottom:14px;"><div class="bar-fill" style="width:${st.stats.pct}%;background:${color};"></div></div>
+          <table class="meta-table" style="font-size:12.5px;">
+            <tbody>
+              <tr><th>Sektör</th><td>${st.sektor_ozeti ? escapeHtml(st.sektor_ozeti) : '—'}</td></tr>
+              <tr><th>Durum</th><td><span class="status-dot ${st.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(st.durum)}</span></td></tr>
+              <tr><th>Son Başvuru</th><td>${st.son_basvuru_tarihi ? formatTrDate(st.son_basvuru_tarihi) : 'Belirtilmemiş'}</td></tr>
+              <tr><th>Staj Dönemi</th><td>${st.baslangic_tarihi && st.bitis_tarihi ? `${formatTrDate(st.baslangic_tarihi)} – ${formatTrDate(st.bitis_tarihi)}` : 'Belirtilmemiş'}</td></tr>
+              <tr><th>Kontenjan</th><td>${st.kontenjan ? `${escapeHtml(st.kabul_sayisi)}/${escapeHtml(st.kontenjan)} dolu` : 'Sınır yok'}</td></tr>
+            </tbody>
+          </table>
+          <div style="margin-top:12px;display:flex;gap:8px;">
+            <a href="/stajlar/${escapeHtml(st.staj_id)}" class="btn btn-primary btn-sm">İlana Git / Başvur</a>
+            <a href="/karsilastirma?staj_id=${escapeHtml(st.staj_id)}" class="btn btn-secondary btn-sm">Detaylı Analiz</a>
+          </div>
+        </div>
+      `;
+    };
+
+    const renderReqCell = (req, stuLvl) => {
+      if (!req) return '<span class="text-muted">İstenmiyor</span>';
+      const ok = stuLvl >= req.min_seviye;
+      const cls = ok ? 'ok' : req.zorunlu ? 'miss' : 'pref';
+      return `<span class="sim-skill-pill ${cls}">min ${req.min_seviye}/5 · ${ok ? 'Karşılıyor' : req.zorunlu ? 'Eksik (Zorunlu)' : 'Eksik (Tercih)'}</span>`;
+    };
+
+    const matrixRows =
+      rows.length === 0
+        ? `<tr><td colspan="4" class="empty-state">Seçilen iki ilanda da özel yetkinlik şartı tanımlanmamış.</td></tr>`
+        : rows
+            .map(
+              (r) => `
+            <tr>
+              <td><strong>${escapeHtml(r.ad)}</strong> <span class="tag" style="margin-left:4px;">${escapeHtml(r.kategori)}</span></td>
+              <td style="font-variant-numeric:tabular-nums;font-weight:600;">${r.ogrenciSeviye > 0 ? `${r.ogrenciSeviye}/5` : '<span class="text-muted">0/5 (Yok)</span>'}</td>
+              <td>${renderReqCell(r.reqA, r.ogrenciSeviye)}</td>
+              <td>${renderReqCell(r.reqB, r.ogrenciSeviye)}</td>
+            </tr>
+          `
+            )
+            .join('');
+
+    bodyHtml = `
+      <div class="vs-grid">
+        ${renderCard(stajA, winA, 1)}
+        ${renderCard(stajB, winB, 2)}
+      </div>
+
+      <section style="margin-top:24px;">
+        <div class="section-title"><span>Yetkinlik Şartları Kıyaslama Tablosu</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Yetkinlik</th>
+                <th>Senin Seviyen</th>
+                <th>1. İlan (${escapeHtml(stajA.baslik)})</th>
+                <th>2. İlan (${escapeHtml(stajB.baslik)})</th>
+              </tr>
+            </thead>
+            <tbody>${matrixRows}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  const content = `
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">İki Staj Pozisyonunu Kıyasla</h1>
+        <p class="page-sub">İki farklı staj ilanını kendi yetkinliklerin, tarihleri ve kontenjanlarıyla yan yana karşılaştır.</p>
+      </div>
+    </div>
+
+    <form method="GET" action="/staj-kiyasla" class="filter-bar">
+      <div class="filter-field" style="flex:1 1 260px;">
+        <label for="staj_a">1. Staj İlanı</label>
+        <select id="staj_a" name="a" class="form-control">${opts(selectedA)}</select>
+      </div>
+      <div class="filter-field" style="flex:1 1 260px;">
+        <label for="staj_b">2. Staj İlanı</label>
+        <select id="staj_b" name="b" class="form-control">${opts(selectedB)}</select>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Kıyasla</button>
+      </div>
+    </form>
+
+    ${bodyHtml}
+  `;
+
+  return renderLayout({
+    title: 'İki İlanı Kıyasla',
+    activeNav: 'staj-kiyasla',
+    content,
+    user,
+  });
+}

@@ -24,7 +24,12 @@ import {
   stajFilterRepo,
   stajYetkinlikRepo,
 } from './extra-repositories.js';
-import { renderSimulatorPage, renderSkillMapPage } from './interactive-views.js';
+import {
+  renderSimulatorPage,
+  renderSkillMapPage,
+  renderStajKiyaslaPage,
+  renderTakvimPage,
+} from './interactive-views.js';
 import { ValidationError, optionalDate } from './validate.js';
 import {
   renderBasvuruListPage,
@@ -1457,6 +1462,41 @@ export function createApp() {
       return res.send(renderSimulatorPage({ data, user: req.user }));
     } catch (err) {
       return next(err);
+    }
+  });
+
+  app.get('/takvim', async (req, res, next) => {
+    try {
+      const items = await analyticsRepo.getStajTimeline();
+      res.send(renderTakvimPage({ items, user: req.user }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/staj-kiyasla', requireRole('ogrenci'), async (req, res, next) => {
+    try {
+      const stajlar = await stajRepo.list();
+      const openList = stajlar.filter((s) => s.durum === 'Açık');
+      const fallbackA = openList[0]?.staj_id || stajlar[0]?.staj_id || '';
+      const fallbackB = openList[1]?.staj_id || stajlar[1]?.staj_id || '';
+      const aId = parsePositiveInt(req.query.a) || parsePositiveInt(fallbackA);
+      const bId = parsePositiveInt(req.query.b) || parsePositiveInt(fallbackB);
+
+      const comparison =
+        aId && bId ? await analyticsRepo.compareTwoInternships(req.user.ogrenci_id, aId, bId) : null;
+
+      res.send(
+        renderStajKiyaslaPage({
+          stajlar,
+          selectedA: aId ? String(aId) : '',
+          selectedB: bId ? String(bId) : '',
+          comparison,
+          user: req.user,
+        })
+      );
+    } catch (err) {
+      next(err);
     }
   });
 

@@ -172,8 +172,10 @@ function getNavGroupsForUser(user) {
           { key: 'firmalar', href: '/firmalar', label: 'Firmalar' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
           { key: 'basvurular', href: '/basvurular', label: 'Başvurularım' },
+          { key: 'takvim', href: '/takvim', label: 'Staj Takvimi' },
           { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
           { key: 'simulator', href: '/simulator', label: 'Simülatör' },
+          { key: 'staj-kiyasla', href: '/staj-kiyasla', label: 'İki İlanı Kıyasla' },
           { key: 'karsilastirma', href: '/karsilastirma', label: 'Yetkinlik Karşılaştır' },
           { key: 'cv', href: '/cv-rehberi', label: 'CV Rehberi' },
         ],
@@ -194,6 +196,7 @@ function getNavGroupsForUser(user) {
         items: [
           { key: 'stajlar', href: '/stajlar', label: 'Staj İlanları' },
           { key: 'basvurular', href: '/basvurular', label: 'Gelen Başvurular' },
+          { key: 'takvim', href: '/takvim', label: 'Staj Takvimi' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
           { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
         ],
@@ -219,6 +222,7 @@ function getNavGroupsForUser(user) {
     {
       label: 'Analiz',
       items: [
+        { key: 'takvim', href: '/takvim', label: 'Staj Takvimi' },
         { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
         { key: 'karsilastirma', href: '/karsilastirma', label: 'Karşılaştırma' },
         { key: 'raporlar', href: '/raporlar', label: 'Raporlar' },
@@ -240,6 +244,8 @@ function renderNavIcon(key) {
     basvurular: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     harita: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 16.5 15.8 7.5"/><path d="M8.5 18h7"/>',
     simulator: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+    takvim: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    'staj-kiyasla': '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/>',
     cv: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
   };
   const body = icons[key] || '<circle cx="12" cy="12" r="4"/>';
@@ -528,6 +534,7 @@ export function renderLayout({
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)} · YetkinHarita</title>
+  <script>try{if(localStorage.getItem('yh_theme')==='dark')document.documentElement.classList.add('theme-dark');}catch(e){}</script>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="role-${escapeHtml(user?.rol || 'guest')}">
@@ -547,7 +554,13 @@ export function renderLayout({
           <span>/</span>
           <strong>${escapeHtml(title)}</strong>
         </div>
-        <div class="topbar-right">${notifHtml}${topAction}</div>
+        <div class="topbar-right">
+          <button type="button" class="notif-btn" id="yh-theme-btn" title="Tema Değiştir" aria-label="Tema Değiştir">
+            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </button>
+          ${notifHtml}${topAction}
+        </div>
       </header>
 
       <main class="page-body">
@@ -557,6 +570,16 @@ export function renderLayout({
     </div>
   </div>
   ${notifModalHtml}
+  <script>
+    (function () {
+      var tbtn = document.getElementById('yh-theme-btn');
+      if (!tbtn) return;
+      tbtn.addEventListener('click', function () {
+        var dark = document.documentElement.classList.toggle('theme-dark');
+        try { localStorage.setItem('yh_theme', dark ? 'dark' : 'light'); } catch (e) {}
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }
@@ -644,49 +667,49 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
         <p>Öğrenci yetkinliklerini firma ve pozisyon beklentileriyle karşılaştırın, eksik alanları raporlayın.</p>
       </div>
 
-      <div class="demo-accounts">
-        <div class="demo-accounts-title">Test hesapları (parola: ${escapeHtml(demoPassword)})</div>
-        <div class="demo-row">
-          <div>
-            <div>Öğrenci 1 (Kerem Aydın)</div>
+      <div class="demo-accounts demo-box">
+        <div class="demo-accounts-head">
+          <span class="demo-accounts-title">Test hesapları</span>
+          <span class="demo-pass-tag">Parola: ${escapeHtml(demoPassword)}</span>
+        </div>
+
+        <div class="demo-tabs" role="tablist">
+          <button type="button" class="demo-tab active" data-demo-tab="ogrenci" onclick="switchDemoTab('ogrenci')">Öğrenci</button>
+          <button type="button" class="demo-tab" data-demo-tab="danisman" onclick="switchDemoTab('danisman')">Danışman</button>
+          <button type="button" class="demo-tab" data-demo-tab="firma" onclick="switchDemoTab('firma')">Firma</button>
+        </div>
+
+        <div class="demo-pane" data-demo-pane="ogrenci">
+          <button type="button" class="demo-card" onclick="fillDemo('kerem.aydin@okul.example')">
+            <span class="demo-card-name">Kerem Aydın</span>
             <code>kerem.aydin@okul.example</code>
-          </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('kerem.aydin@okul.example')">Doldur</button>
-        </div>
-        <div class="demo-row">
-          <div>
-            <div>Öğrenci 2 (Zeynep Kaya)</div>
+          </button>
+          <button type="button" class="demo-card" onclick="fillDemo('zeynep.kaya@okul.example')">
+            <span class="demo-card-name">Zeynep Kaya</span>
             <code>zeynep.kaya@okul.example</code>
-          </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('zeynep.kaya@okul.example')">Doldur</button>
+          </button>
         </div>
-        <div class="demo-row">
-          <div>
-            <div>Danışman 1 (Ayşe Yılmaz)</div>
+
+        <div class="demo-pane" data-demo-pane="danisman" style="display:none;">
+          <button type="button" class="demo-card" onclick="fillDemo('danisman@okul.example')">
+            <span class="demo-card-name">Dr. Öğr. Üyesi Ayşe Yılmaz</span>
             <code>danisman@okul.example</code>
-          </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('danisman@okul.example')">Doldur</button>
-        </div>
-        <div class="demo-row">
-          <div>
-            <div>Danışman 2 (Hakan Öztürk)</div>
+          </button>
+          <button type="button" class="demo-card" onclick="fillDemo('danisman2@okul.example')">
+            <span class="demo-card-name">Öğr. Gör. Hakan Öztürk</span>
             <code>danisman2@okul.example</code>
-          </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('danisman2@okul.example')">Doldur</button>
+          </button>
         </div>
-        <div class="demo-row">
-          <div>
-            <div>Firma 1 (Kurgu Yazılım)</div>
+
+        <div class="demo-pane" data-demo-pane="firma" style="display:none;">
+          <button type="button" class="demo-card" onclick="fillDemo('temsilci1@kurgu-yazilim.example')">
+            <span class="demo-card-name">Kurgu Yazılım · Can Erdem</span>
             <code>temsilci1@kurgu-yazilim.example</code>
-          </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('temsilci1@kurgu-yazilim.example')">Doldur</button>
-        </div>
-        <div class="demo-row">
-          <div>
-            <div>Firma 2 (Hayali Finans)</div>
+          </button>
+          <button type="button" class="demo-card" onclick="fillDemo('temsilci1@hayali-finans.example')">
+            <span class="demo-card-name">Hayali Finans · Gizem Tuna</span>
             <code>temsilci1@hayali-finans.example</code>
-          </div>
-          <button type="button" class="demo-fill-btn" onclick="fillDemo('temsilci1@hayali-finans.example')">Doldur</button>
+          </button>
         </div>
       </div>
     </aside>
@@ -717,6 +740,14 @@ export function renderLoginPage({ values = {}, errorMessage = '', successMessage
     function fillDemo(email) {
       document.getElementById('eposta').value = email;
       document.getElementById('parola').value = ${JSON.stringify(demoPassword)};
+    }
+    function switchDemoTab(role) {
+      document.querySelectorAll('[data-demo-tab]').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-demo-tab') === role);
+      });
+      document.querySelectorAll('[data-demo-pane]').forEach(function (pane) {
+        pane.style.display = pane.getAttribute('data-demo-pane') === role ? '' : 'none';
+      });
     }
     function playIntro() {
       var el = document.getElementById('yh-intro');
