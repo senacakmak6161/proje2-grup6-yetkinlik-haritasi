@@ -30,6 +30,11 @@ import {
   renderStajKiyaslaPage,
   renderTakvimPage,
 } from './interactive-views.js';
+import {
+  renderInterviewCoachPage,
+  renderRadarPage,
+  renderRoadmapPage,
+} from './creative-views.js';
 import { ValidationError, optionalDate } from './validate.js';
 import {
   renderBasvuruListPage,
@@ -1599,6 +1604,46 @@ export function createApp() {
       if (err instanceof ValidationError || err instanceof AppError) {
         return res.redirect(`${donus}?hata=${encodeURIComponent(err.message)}`);
       }
+      return next(err);
+    }
+  });
+
+  app.get('/ogrenme-plani', requireRole('ogrenci', 'danisman'), async (req, res, next) => {
+    try {
+      let targetOgrenciId = req.user.ogrenci_id;
+      let ogrenciler = [];
+      if (req.user.rol === 'danisman') {
+        ogrenciler = await ogrenciRepo.list(danismanKapsami(req.user));
+        const requested = parsePositiveInt(req.query.ogrenci_id);
+        const allowed = ogrenciler.find((o) => Number(o.ogrenci_id) === requested);
+        if (requested && !allowed) {
+          return sendForbidden(res, req.user, 'Yalnızca danışmanı olduğunuz öğrenciler için öğrenme planı oluşturabilirsiniz.');
+        }
+        targetOgrenciId = allowed ? Number(allowed.ogrenci_id) : ogrenciler[0] ? Number(ogrenciler[0].ogrenci_id) : null;
+      }
+      const data = targetOgrenciId
+        ? await analyticsRepo.getStudentInternshipsWithGaps(targetOgrenciId)
+        : { ogrenci: null, ogrenciSkills: [], internships: [] };
+      return res.send(renderRoadmapPage({ data, ogrenciler, selectedOgrenciId: targetOgrenciId, user: req.user }));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/mulakat-kocu', requireRole('ogrenci'), async (req, res, next) => {
+    try {
+      const data = await analyticsRepo.getStudentInternshipsWithGaps(req.user.ogrenci_id);
+      return res.send(renderInterviewCoachPage({ data, user: req.user }));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.get('/radar', async (req, res, next) => {
+    try {
+      const data = await analyticsRepo.getRadarDataset(req.user);
+      return res.send(renderRadarPage({ data, user: req.user }));
+    } catch (err) {
       return next(err);
     }
   });

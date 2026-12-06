@@ -1574,11 +1574,17 @@ textarea.form-control {
   .main-area::before,
   .sidebar,
   .topbar,
-  .page-head,
+  .filter-bar,
+  .page-head .no-print,
   .cv-readiness,
   .cv-guide-section,
   .no-print {
     display: none !important;
+  }
+
+  .report-block,
+  .charts-two-col {
+    break-inside: avoid;
   }
 
   .page-body {
@@ -2793,4 +2799,296 @@ html.theme-dark .sim-skill-pill.pref {
 
 html.theme-dark .sim-range {
   accent-color: #4ade80;
+}
+
+
+.fav-btn {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.fav-btn:hover {
+  color: #d97706;
+}
+
+.fav-btn.saved {
+  color: #d97706;
+}
+
+.creative-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--subtle-bg);
+}
+
+.creative-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.creative-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.roadmap-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.roadmap-kpi {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roadmap-kpi span {
+  font-size: 12px;
+}
+
+.roadmap-kpi strong {
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.roadmap-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.roadmap-week {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: #ffffff;
+  overflow: hidden;
+}
+
+.roadmap-week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line);
+  background-color: var(--subtle-bg);
+  font-size: 13.5px;
+}
+
+.roadmap-week-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.roadmap-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.roadmap-task:last-child {
+  border-bottom: none;
+}
+
+.roadmap-task input[type='checkbox'] {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: #16a34a;
+}
+
+.roadmap-task.done {
+  opacity: 0.62;
+}
+
+.roadmap-task.done .roadmap-task-top strong {
+  text-decoration: line-through;
+}
+
+.roadmap-task-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roadmap-task-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tag-req {
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
+  background-color: rgba(220, 38, 38, 0.08);
+}
+
+.coach-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+  background-color: #ffffff;
+}
+
+.coach-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.coach-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.coach-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.coach-question {
+  font-size: 16px;
+  line-height: 1.55;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 18px 0 8px;
+}
+
+.coach-hint {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border-left: 3px solid #16a34a;
+  background-color: var(--subtle-bg);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.coach-rate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.coach-rate-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.radar-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 1.15fr) minmax(260px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.radar-canvas-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 18px;
+  background-color: #ffffff;
+}
+
+.radar-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-bottom: 8px;
+}
+
+.radar-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+.radar-svg-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.radar-svg {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+}
+
+.radar-label {
+  font-size: 11px;
+  fill: var(--ink-2);
+  font-weight: 500;
+}
+
+.radar-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.radar-insight-box {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+@media (max-width: 860px) {
+  .radar-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+html.theme-dark .roadmap-kpi,
+html.theme-dark .roadmap-week,
+html.theme-dark .coach-card,
+html.theme-dark .radar-canvas-card,
+html.theme-dark .radar-insight-box {
+  background-color: #18181c;
+}
+
+html.theme-dark .tag-req {
+  color: #fca5a5;
+  background-color: rgba(220, 38, 38, 0.16);
 }

@@ -174,6 +174,9 @@ function getNavGroupsForUser(user) {
           { key: 'basvurular', href: '/basvurular', label: 'Başvurularım' },
           { key: 'takvim', href: '/takvim', label: 'Staj Takvimi' },
           { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
+          { key: 'radar', href: '/radar', label: 'Yetkinlik Radarı' },
+          { key: 'ogrenme-plani', href: '/ogrenme-plani', label: 'Öğrenme Planı' },
+          { key: 'mulakat-kocu', href: '/mulakat-kocu', label: 'Mülakat Stüdyosu' },
           { key: 'simulator', href: '/simulator', label: 'Simülatör' },
           { key: 'staj-kiyasla', href: '/staj-kiyasla', label: 'İki İlanı Kıyasla' },
           { key: 'karsilastirma', href: '/karsilastirma', label: 'Yetkinlik Karşılaştır' },
@@ -199,6 +202,7 @@ function getNavGroupsForUser(user) {
           { key: 'takvim', href: '/takvim', label: 'Staj Takvimi' },
           { key: 'yetkinlikler', href: '/yetkinlikler', label: 'Yetkinlik Sözlüğü' },
           { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
+          { key: 'radar', href: '/radar', label: 'Yetkinlik Radarı' },
         ],
       },
     ];
@@ -224,6 +228,8 @@ function getNavGroupsForUser(user) {
       items: [
         { key: 'takvim', href: '/takvim', label: 'Staj Takvimi' },
         { key: 'harita', href: '/harita', label: 'Yetkinlik Haritası' },
+        { key: 'radar', href: '/radar', label: 'Yetkinlik Radarı' },
+        { key: 'ogrenme-plani', href: '/ogrenme-plani', label: 'Öğrenme Planı' },
         { key: 'karsilastirma', href: '/karsilastirma', label: 'Karşılaştırma' },
         { key: 'raporlar', href: '/raporlar', label: 'Raporlar' },
       ],
@@ -247,6 +253,9 @@ function renderNavIcon(key) {
     takvim: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
     'staj-kiyasla': '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/>',
     cv: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>',
+    'ogrenme-plani': '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5"/>',
+    'mulakat-kocu': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/>',
+    radar: '<polygon points="12 2 21 8.5 17.5 19.5 6.5 19.5 3 8.5"/><polygon points="12 7 16.5 10.5 14.8 16 9.2 16 7.5 10.5"/>',
   };
   const body = icons[key] || '<circle cx="12" cy="12" r="4"/>';
   return `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -573,11 +582,12 @@ export function renderLayout({
   <script>
     (function () {
       var tbtn = document.getElementById('yh-theme-btn');
-      if (!tbtn) return;
-      tbtn.addEventListener('click', function () {
-        var dark = document.documentElement.classList.toggle('theme-dark');
-        try { localStorage.setItem('yh_theme', dark ? 'dark' : 'light'); } catch (e) {}
-      });
+      if (tbtn) {
+        tbtn.addEventListener('click', function () {
+          var dark = document.documentElement.classList.toggle('theme-dark');
+          try { localStorage.setItem('yh_theme', dark ? 'dark' : 'light'); } catch (e) {}
+        });
+      }
     })();
   </script>
 </body>
@@ -1748,6 +1758,7 @@ export function renderStajList({
   errorMessage,
 }) {
   const isFirma = user?.rol === 'firma';
+  const isStudent = user?.rol === 'ogrenci';
   const hasFilter = Boolean(
     filters.yetkinlik_id || filters.sektor_id || filters.firma_id || filters.min_seviye || filters.durum
   );
@@ -1773,9 +1784,18 @@ export function renderStajList({
           .map((item) => {
             const canEditOwn = isFirma && Number(user.firma_id) === Number(item.firma_id);
             return `
-          <tr>
+          <tr data-staj-row="${escapeHtml(item.staj_id)}">
             <td class="col-id">#${escapeHtml(item.staj_id)}</td>
-            <td><a href="/stajlar/${escapeHtml(item.staj_id)}"><strong>${escapeHtml(item.baslik)}</strong></a></td>
+            <td>
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${
+                  isStudent
+                    ? `<button type="button" class="fav-btn" data-fav-staj="${escapeHtml(item.staj_id)}" title="İlanı kaydet" aria-label="İlanı kaydet">☆</button>`
+                    : ''
+                }
+                <a href="/stajlar/${escapeHtml(item.staj_id)}"><strong>${escapeHtml(item.baslik)}</strong></a>
+              </div>
+            </td>
             <td>${escapeHtml(item.firma_ad)} <span class="text-muted">· ${escapeHtml(item.sektor_ad)}</span></td>
             <td>${item.yetkinlik_ozeti ? escapeHtml(item.yetkinlik_ozeti) : '<span class="text-muted">—</span>'}</td>
             <td><span class="status-dot ${item.durum === 'Açık' ? 'status-open' : 'status-closed'}">${escapeHtml(item.durum)}</span>
@@ -1805,6 +1825,11 @@ export function renderStajList({
         <h1 class="page-title">Staj Pozisyonları</h1>
         <p class="page-sub">${escapeHtml(items.length)} ilan listeleniyor</p>
       </div>
+      ${
+        isStudent
+          ? '<button type="button" id="yh-fav-filter" class="btn btn-secondary btn-sm">★ Kaydettiklerim (<span id="yh-fav-count">0</span>)</button>'
+          : ''
+      }
     </div>
 
     <form method="GET" action="/stajlar" class="filter-bar">
@@ -1865,6 +1890,65 @@ export function renderStajList({
         <tbody>${rowsHtml}</tbody>
       </table>
     </div>
+    ${
+      isStudent
+        ? `<script>
+            (function () {
+              var KEY = 'yh_fav_staj_' + ${JSON.stringify(user.ogrenci_id)};
+              var filterBtn = document.getElementById('yh-fav-filter');
+              var countEl = document.getElementById('yh-fav-count');
+              var onlySaved = false;
+
+              function getFavs() {
+                try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]').map(String)); }
+                catch (e) { return new Set(); }
+              }
+              function saveFavs(set) {
+                try { localStorage.setItem(KEY, JSON.stringify(Array.from(set))); } catch (e) {}
+              }
+              function sync() {
+                var favs = getFavs();
+                if (countEl) countEl.textContent = favs.size;
+                document.querySelectorAll('[data-fav-staj]').forEach(function (btn) {
+                  var id = btn.getAttribute('data-fav-staj');
+                  var on = favs.has(id);
+                  btn.classList.toggle('saved', on);
+                  btn.textContent = on ? '★' : '☆';
+                  btn.title = on ? 'Kayıtlılardan çıkar' : 'İlanı kaydet';
+                });
+                document.querySelectorAll('[data-staj-row]').forEach(function (tr) {
+                  var id = tr.getAttribute('data-staj-row');
+                  tr.style.display = onlySaved && !favs.has(id) ? 'none' : '';
+                });
+                if (filterBtn) {
+                  filterBtn.classList.toggle('btn-primary', onlySaved);
+                  filterBtn.classList.toggle('btn-secondary', !onlySaved);
+                }
+              }
+
+              document.querySelectorAll('[data-fav-staj]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                  var id = btn.getAttribute('data-fav-staj');
+                  var favs = getFavs();
+                  if (favs.has(id)) favs.delete(id);
+                  else favs.add(id);
+                  saveFavs(favs);
+                  sync();
+                });
+              });
+
+              if (filterBtn) {
+                filterBtn.addEventListener('click', function () {
+                  onlySaved = !onlySaved;
+                  sync();
+                });
+              }
+
+              sync();
+            })();
+          </script>`
+        : ''
+    }
   `;
 
   return renderLayout({
@@ -2871,7 +2955,10 @@ export function renderRaporlarPage({
         <h1 class="page-title">Raporlar</h1>
         <p class="page-sub">En çok talep edilen yetkinlikler ve öğrenci boşluk analizi</p>
       </div>
-      <a href="${csvHref}" class="btn btn-secondary btn-sm">CSV İndir</a>
+      <div style="display:flex;gap:8px;" class="no-print">
+        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Yazdır / PDF</button>
+        <a href="${csvHref}" class="btn btn-secondary btn-sm">CSV İndir</a>
+      </div>
     </div>
 
     <form method="GET" action="/raporlar" class="filter-bar">

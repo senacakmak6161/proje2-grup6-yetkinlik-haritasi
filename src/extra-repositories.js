@@ -1531,4 +1531,183 @@ export const analyticsRepo = {
       throw mapPgError(err, 'İki staj kıyaslama');
     }
   },
+
+  async getStudentInternshipsWithGaps(ogrenciId) {
+    try {
+      const oid = validateId(ogrenciId, 'ogrenci_id');
+      const [ogrenci, ogrSkillsRes, stajRes, reqRes] = await Promise.all([
+        ogrenciRepo.getById(oid),
+        pool.query(
+          `SELECT oy.yetkinlik_id, oy.seviye, y.ad AS yetkinlik_ad, y.kategori
+           FROM ogrenci_yetkinlik oy
+           JOIN yetkinlik y ON y.yetkinlik_id = oy.yetkinlik_id
+           WHERE oy.ogrenci_id = $1
+           ORDER BY y.ad ASC`,
+          [oid]
+        ),
+        pool.query(
+          `SELECT st.staj_id, st.baslik, st.durum, st.son_basvuru_tarihi, f.ad AS firma_ad
+           FROM staj st
+           JOIN firma f ON f.firma_id = st.firma_id
+           ORDER BY st.durum ASC, st.staj_id ASC`
+        ),
+        pool.query(
+          `SELECT sy.staj_id, sy.yetkinlik_id, sy.min_seviye, sy.zorunlu,
+                  y.ad AS yetkinlik_ad, y.kategori
+           FROM staj_yetkinlik sy
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           ORDER BY sy.zorunlu DESC, sy.min_seviye DESC, y.ad ASC`
+        ),
+      ]);
+
+      const skillMap = new Map(ogrSkillsRes.rows.map((r) => [Number(r.yetkinlik_id), Number(r.seviye)]));
+      const byStaj = new Map();
+      for (const r of reqRes.rows) {
+        const sid = Number(r.staj_id);
+        if (!byStaj.has(sid)) byStaj.set(sid, []);
+        const ogrSeviye = skillMap.get(Number(r.yetkinlik_id)) ?? 0;
+        byStaj.get(sid).push({
+          yetkinlik_id: Number(r.yetkinlik_id),
+          yetkinlik_ad: r.yetkinlik_ad,
+          kategori: r.kategori,
+          min_seviye: Number(r.min_seviye),
+          zorunlu: Boolean(r.zorunlu),
+          ogrenci_seviye: ogrSeviye,
+          fark: Math.max(0, Number(r.min_seviye) - ogrSeviye),
+        });
+      }
+
+      const internships = stajRes.rows
+        .map((st) => {
+          const skills = byStaj.get(Number(st.staj_id)) || [];
+          const met = skills.filter((s) => s.fark === 0).length;
+          return {
+            staj_id: Number(st.staj_id),
+            baslik: st.baslik,
+            firma_ad: st.firma_ad,
+            durum: st.durum,
+            son_basvuru_tarihi: st.son_basvuru_tarihi ? new Date(st.son_basvuru_tarihi).toISOString().slice(0, 10) : null,
+            uyum_yuzdesi: skills.length > 0 ? Math.round((met / skills.length) * 100) : 0,
+            skills,
+          };
+        })
+        .filter((st) => st.skills.length > 0);
+
+      return { ogrenci, ogrenciSkills: ogrSkillsRes.rows, internships };
+    } catch (err) {
+      throw mapPgError(err, 'Öğrenci öğrenme ve mülakat verisi');
+    }
+  },
+
+  async getRadarDataset(user) {
+    try {
+      const [sektorRes, sektorSkillRes, stajRes, stajSkillRes, ogrRes, ogrSkillRes] = await Promise.all([
+        pool.query(`SELECT sektor_id, ad FROM sektor ORDER BY ad ASC`),
+        pool.query(
+          `SELECT fs.sektor_id, sy.yetkinlik_id, y.ad AS yetkinlik_ad, y.kategori,
+                  ROUND(AVG(sy.min_seviye)::numeric, 2)::float AS ort_seviye,
+                  COUNT(*)::int AS talep_sayisi
+           FROM firma_sektor fs
+           JOIN staj st ON st.firma_id = fs.firma_id
+           JOIN staj_yetkinlik sy ON sy.staj_id = st.staj_id
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           GROUP BY fs.sektor_id, sy.yetkinlik_id, y.ad, y.kategori
+           ORDER BY talep_sayisi DESC, ort_seviye DESC, y.ad ASC`
+        ),
+        pool.query(
+          `SELECT st.staj_id, st.baslik, st.firma_id, st.durum, f.ad AS firma_ad
+           FROM staj st
+           JOIN firma f ON f.firma_id = st.firma_id
+           ORDER BY st.durum ASC, st.baslik ASC`
+        ),
+        pool.query(
+          `SELECT sy.staj_id, sy.yetkinlik_id, y.ad AS yetkinlik_ad, y.kategori,
+                  sy.min_seviye::float AS seviye, sy.zorunlu
+           FROM staj_yetkinlik sy
+           JOIN yetkinlik y ON y.yetkinlik_id = sy.yetkinlik_id
+           ORDER BY sy.zorunlu DESC, sy.min_seviye DESC, y.ad ASC`
+        ),
+        user?.rol === 'ogrenci'
+          ? pool.query(
+              `SELECT ogrenci_id, ad, soyad, bolum, sinif FROM ogrenci WHERE ogrenci_id = $1`,
+              [user.ogrenci_id]
+            )
+          : user?.rol === 'danisman'
+            ? pool.query(
+                `SELECT ogrenci_id, ad, soyad, bolum, sinif FROM ogrenci WHERE danisman_id = $1 ORDER BY ad ASC`,
+                [user.danisman_id]
+              )
+            : Promise.resolve({ rows: [] }),
+        user?.rol === 'ogrenci'
+          ? pool.query(
+              `SELECT oy.ogrenci_id, oy.yetkinlik_id, y.ad AS yetkinlik_ad, oy.seviye::float AS seviye
+               FROM ogrenci_yetkinlik oy
+               JOIN yetkinlik y ON y.yetkinlik_id = oy.yetkinlik_id
+               WHERE oy.ogrenci_id = $1`,
+              [user.ogrenci_id]
+            )
+          : user?.rol === 'danisman'
+            ? pool.query(
+                `SELECT oy.ogrenci_id, oy.yetkinlik_id, y.ad AS yetkinlik_ad, oy.seviye::float AS seviye
+                 FROM ogrenci_yetkinlik oy
+                 JOIN ogrenci o ON o.ogrenci_id = oy.ogrenci_id
+                 JOIN yetkinlik y ON y.yetkinlik_id = oy.yetkinlik_id
+                 WHERE o.danisman_id = $1`,
+                [user.danisman_id]
+              )
+            : Promise.resolve({ rows: [] }),
+      ]);
+
+      const sektorler = sektorRes.rows
+        .map((s) => ({
+          sektor_id: Number(s.sektor_id),
+          ad: s.ad,
+          skills: sektorSkillRes.rows
+            .filter((r) => Number(r.sektor_id) === Number(s.sektor_id))
+            .map((r) => ({
+              yetkinlik_id: Number(r.yetkinlik_id),
+              ad: r.yetkinlik_ad,
+              seviye: Number(r.ort_seviye),
+              talep: Number(r.talep_sayisi),
+            })),
+        }))
+        .filter((s) => s.skills.length >= 3);
+
+      const stajlar = stajRes.rows
+        .map((st) => ({
+          staj_id: Number(st.staj_id),
+          baslik: st.baslik,
+          firma_ad: st.firma_ad,
+          durum: st.durum,
+          isOwn: user?.rol === 'firma' && Number(st.firma_id) === Number(user.firma_id),
+          skills: stajSkillRes.rows
+            .filter((r) => Number(r.staj_id) === Number(st.staj_id))
+            .map((r) => ({
+              yetkinlik_id: Number(r.yetkinlik_id),
+              ad: r.yetkinlik_ad,
+              seviye: Number(r.seviye),
+              zorunlu: Boolean(r.zorunlu),
+            })),
+        }))
+        .filter((st) => st.skills.length >= 3);
+
+      const ogrenciler = ogrRes.rows.map((o) => ({
+        ogrenci_id: Number(o.ogrenci_id),
+        ad_soyad: `${o.ad} ${o.soyad}`,
+        bolum: o.bolum,
+        sinif: o.sinif,
+        skills: ogrSkillRes.rows
+          .filter((r) => Number(r.ogrenci_id) === Number(o.ogrenci_id))
+          .map((r) => ({
+            yetkinlik_id: Number(r.yetkinlik_id),
+            ad: r.yetkinlik_ad,
+            seviye: Number(r.seviye),
+          })),
+      }));
+
+      return { sektorler, stajlar, ogrenciler };
+    } catch (err) {
+      throw mapPgError(err, 'Yetkinlik radarı verisi');
+    }
+  },
 };
