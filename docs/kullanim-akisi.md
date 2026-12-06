@@ -82,3 +82,47 @@ Firma ve staj ekranları da aynı doğrulama, hata mesajı ve CRUD mantığıyla
 ![Firma Listesi](ekranlar/07-firma-listesi.png)
 
 ![Staj Listesi](ekranlar/08-staj-listesi.png)
+
+---
+
+## 5. Rol Bazlı Ekranlar (Güncel Sürüm)
+
+Aşağıdaki ekran görüntüleri, boş bir veri tabanına `schema.sql` + `seed.sql` yüklenerek yapılan temiz kurulum provasında (6 Aralık 2026) alınmıştır. Yukarıdaki 01–08 numaralı görüntüler de aynı provada güncel arayüzle yeniden çekilmiştir.
+
+### Giriş
+Tüm roller tek giriş sayfasını kullanır; test hesapları sekmelerden doldurulabilir.
+
+![Giriş](ekranlar/00-giris.png)
+
+### Danışman
+Danışman yalnızca kendi öğrencilerini, onların başvurularını ve raporlarını görür.
+
+![Öğrencilerim](ekranlar/09-danisman-ogrencilerim.png)
+
+![Raporlar](ekranlar/10-danisman-raporlar.png)
+
+![Öğrencilerimin Başvuruları](ekranlar/11-danisman-basvurular.png)
+
+### Öğrenci
+Öğrenci uygun ilanları görür, zorunlu/tercih şartlarıyla kendini karşılaştırır ve başvurur.
+
+![Öğrenci Ana Sayfa](ekranlar/12-ogrenci-ana-sayfa.png)
+
+![Staj Detayı ve Başvuru](ekranlar/13-staj-detay-basvuru.png)
+
+![Başvurularım](ekranlar/14-ogrenci-basvurularim.png)
+
+![Yetkinlik Karşılaştırma](ekranlar/15-karsilastirma.png)
+
+![Yetkinlik Radarı](ekranlar/16-yetkinlik-radari.png)
+
+![Öğrenme Planı](ekranlar/17-ogrenme-plani.png)
+
+![Staj Takvimi](ekranlar/18-staj-takvimi.png)
+
+### Firma Temsilcisi
+Firma temsilcisi kendi ilanlarını yönetir ve gelen başvuruları kontenjan sınırı içinde kabul/red eder.
+
+![Firma Ana Sayfa](ekranlar/19-firma-ana-sayfa.png)
+
+![Gelen Başvurular](ekranlar/20-firma-gelen-basvurular.png)
