@@ -10,7 +10,7 @@ Bu belge, kullanıcı kılavuzuna temel oluşturacak şekilde uygulamanın çal�
 ## 1. Uygulamayı Çalıştırma
 
 ### Ön Koşullar
-- PostgreSQL 16 (ve `db/schema.sql`, `db/seed.sql` yüklenmiş `proje2` veri tabanı)
+- PostgreSQL 16 veya üzeri (ve `db/schema.sql`, `db/seed.sql` yüklenmiş `proje2` veri tabanı)
 - Node.js (v18+ veya v22 LTS)
 
 ### Adımlar
