@@ -1546,7 +1546,8 @@ export const analyticsRepo = {
           [oid]
         ),
         pool.query(
-          `SELECT st.staj_id, st.baslik, st.durum, st.son_basvuru_tarihi, f.ad AS firma_ad
+          `SELECT st.staj_id, st.baslik, st.durum,
+                  TO_CHAR(st.son_basvuru_tarihi, 'YYYY-MM-DD') AS son_basvuru_tarihi, f.ad AS firma_ad
            FROM staj st
            JOIN firma f ON f.firma_id = st.firma_id
            ORDER BY st.durum ASC, st.staj_id ASC`
@@ -1586,7 +1587,7 @@ export const analyticsRepo = {
             baslik: st.baslik,
             firma_ad: st.firma_ad,
             durum: st.durum,
-            son_basvuru_tarihi: st.son_basvuru_tarihi ? new Date(st.son_basvuru_tarihi).toISOString().slice(0, 10) : null,
+            son_basvuru_tarihi: st.son_basvuru_tarihi || null,
             uyum_yuzdesi: skills.length > 0 ? Math.round((met / skills.length) * 100) : 0,
             skills,
           };

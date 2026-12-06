@@ -241,10 +241,12 @@ Yetkiler sunucu tarafında her istek için hesabın rolüne göre denetlenir.
 | [`normalizasyon.md`](docs/normalizasyon.md) | Normalizasyon analizi |
 | [`er-diyagrami-v1.png`](docs/er-diyagrami-v1.png) | ER diyagramı (kaynak: [`.mmd`](docs/er-diyagrami-v1.mmd)) |
 | [`kullanim-akisi.md`](docs/kullanim-akisi.md) | Temel web ekranları, doğrulama akışı ve ekran görüntüleri |
+| [`demo-senaryosu.md`](docs/demo-senaryosu.md) | Sunum akışı, bölüm paylaşımı ve canlı demo adımları |
+| [`sunum-soru-cevap.md`](docs/sunum-soru-cevap.md) | Sunumda sorulabilecek sorular ve kısa cevaplar |
 
 ## 🖼️ Ekran görüntüleri
 
-Temel CRUD ekranları ve hata mesajlarına ait ekran görüntüleri [`docs/ekranlar/`](docs/ekranlar/) klasöründe ve [`docs/kullanim-akisi.md`](docs/kullanim-akisi.md) belgesinde yer almaktadır.
+Temel CRUD ekranları, hata mesajları ve öğrenci / firma / danışman rollerinin güncel ekran görüntüleri [`docs/ekranlar/`](docs/ekranlar/) klasöründe ve [`docs/kullanim-akisi.md`](docs/kullanim-akisi.md) belgesinde yer almaktadır.
 
 ## 🚀 Kurulum ve çalıştırma
 
