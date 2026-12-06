@@ -1,6 +1,6 @@
 -- Proje 2 - Staj ve Sektör Yetkinlik Haritası (Grup 6)
 -- Şema v1: docs/sema-v1.md (P2-06) tasarımının SQL karşılığı
--- Veri tabanı: PostgreSQL (16 ile test edildi)
+-- Veri tabanı: PostgreSQL 16 veya üzeri (16 ve 19 ile test edildi)
 -- Kullanım (boş veri tabanında):
 --   psql -v ON_ERROR_STOP=1 -d <veritabani> -f db/schema.sql
 

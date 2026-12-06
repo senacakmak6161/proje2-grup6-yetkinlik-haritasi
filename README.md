@@ -203,7 +203,7 @@ Yetkiler sunucu tarafında her istek için hesabın rolüne göre denetlenir.
 
 ## 🛠️ Teknoloji
 
-- **Veri tabanı:** PostgreSQL 16 (ilişkisel)
+- **Veri tabanı:** PostgreSQL 16 veya üzeri (ilişkisel; 16 ve 19 ile test edildi)
 - **Uygulama / Web katmanı:** Node.js (ESM), Express, `pg`
 - **Güvenlik:** parolalar `scrypt` ile tuzlu özet olarak saklanır; oturum HMAC ile imzalı çerezde tutulur; tüm sorgular parametrelidir.
 
@@ -250,7 +250,7 @@ Temel CRUD ekranları ve hata mesajlarına ait ekran görüntüleri [`docs/ekran
 
 ### Veri tabanı kurulumu
 
-Gereksinim: PostgreSQL 16 ve `psql` komutu. Postgres şifresini her seferinde yazmamak için `PGPASSWORD` ortam değişkenine kaydedebilirsiniz.
+Gereksinim: PostgreSQL 16 veya üzeri (16 ve 19 ile test edildi) ve `psql` komutu. Postgres şifresini her seferinde yazmamak için `PGPASSWORD` ortam değişkenine kaydedebilirsiniz.
 
 Türkçe karakterlerin bozulmaması için veri tabanı **UTF8** olarak oluşturulmalı ve istemci kodlaması UTF8 olmalıdır.
 
